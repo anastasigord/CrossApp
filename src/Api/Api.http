@@ -1,0 +1,87 @@
+### ЛР 10: CrossApp Orders API
+### Запуск: dotnet run --project src/Api --urls http://localhost:5080
+### Виконувати запити по черзі зверху вниз (Rider / VS Code REST Client / Visual Studio)
+
+@Api_HostAddress = http://localhost:5080
+
+### 0. Перевірка, що сервер живий
+GET {{Api_HostAddress}}/health
+
+### 1. Список (пагінація, пошук, фільтр за статусом)
+GET {{Api_HostAddress}}/api/orders?page=1&pageSize=5
+
+###
+GET {{Api_HostAddress}}/api/orders?search=роутер&status=Draft
+
+### 2. CREATE: POST -> 201 Created + Location
+# @name createOrder
+POST {{Api_HostAddress}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "C-001",
+  "createdAt": "2026-11-20T10:00:00+02:00",
+  "lines": [
+    { "productId": "P-101", "name": "Ноутбук Lenovo IdeaPad", "price": 18500, "quantity": 1 },
+    { "productId": "P-103", "name": "Бездротова миша", "price": 850, "quantity": 2 }
+  ]
+}
+
+###
+@orderId = {{createOrder.response.body.$.id}}
+
+### 3. READ: GET за id -> 200
+GET {{Api_HostAddress}}/api/orders/{{orderId}}
+
+### 4. Сума замовлення (додатковий маршрут варіанту)
+GET {{Api_HostAddress}}/api/orders/{{orderId}}/total
+
+### 5. UPDATE: PUT з правильними даними -> 200
+PUT {{Api_HostAddress}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "customerId": "C-002",
+  "lines": [
+    { "productId": "P-104", "name": "USB-C хаб", "price": 320, "quantity": 3 }
+  ]
+}
+
+### 6. PUT з порожніми полями -> 400 ValidationProblem
+PUT {{Api_HostAddress}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "customerId": "",
+  "lines": [
+    { "productId": "", "name": "", "price": -5, "quantity": 0 }
+  ]
+}
+
+### 7. POST без рядків -> 400 (lines не може бути порожнім)
+POST {{Api_HostAddress}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "C-001", "lines": [] }
+
+### 8. "quantity":"abc" -> 400, а не 500
+POST {{Api_HostAddress}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "C-001", "lines": [ { "productId": "P-1", "name": "X", "price": 1, "quantity": "abc" } ] }
+
+### 9. Порожнє тіло -> 400
+POST {{Api_HostAddress}}/api/orders
+Content-Type: application/json
+
+### 10. Підтвердити -> 200
+POST {{Api_HostAddress}}/api/orders/{{orderId}}/confirm
+
+### 11. Підтвердити повторно -> 409 Conflict (DomainException)
+POST {{Api_HostAddress}}/api/orders/{{orderId}}/confirm
+
+### 12. DELETE -> 204 No Content
+DELETE {{Api_HostAddress}}/api/orders/{{orderId}}
+
+### 13. GET після DELETE -> 404 Not Found
+GET {{Api_HostAddress}}/api/orders/{{orderId}}

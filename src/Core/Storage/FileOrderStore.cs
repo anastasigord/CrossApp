@@ -7,8 +7,11 @@ using Core.Domain;
 
 namespace Core.Storage;
 
+// ЛР 10: усі операції під одним lock — і кеш, і запис файлу.
+// Інакше два одночасні POST в Api могли б перезаписати файл один одного.
 public sealed class FileOrderStore(string path) : IOrderStore
 {
+    private readonly object _gate = new();
     private readonly Dictionary<string, Order> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path = Path.GetFullPath(path);
     private bool _loaded;
@@ -27,41 +30,56 @@ public sealed class FileOrderStore(string path) : IOrderStore
 
     public IReadOnlyList<Order> List()
     {
-        EnsureLoaded();
-        return _cache.Values.ToList();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return _cache.Values.ToList();
+        }
     }
 
     public Order? GetById(string id)
     {
-        EnsureLoaded();
-        return _cache.GetValueOrDefault(id);
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return _cache.GetValueOrDefault(id);
+        }
     }
 
     public void Add(Order item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        EnsureLoaded();
-        if (_cache.ContainsKey(item.Id))
-            throw new InvalidOperationException($"Замовлення з id={item.Id} уже існує.");
-        _cache.Add(item.Id, item);
-        Flush();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            if (_cache.ContainsKey(item.Id))
+                throw new InvalidOperationException($"Замовлення з id={item.Id} уже існує.");
+            _cache.Add(item.Id, item);
+            Flush();
+        }
     }
 
     public void Update(Order item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        EnsureLoaded();
-        if (!_cache.ContainsKey(item.Id))
-            throw new InvalidOperationException($"Немає замовлення з id={item.Id}.");
-        _cache[item.Id] = item;
-        Flush();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            if (!_cache.ContainsKey(item.Id))
+                throw new InvalidOperationException($"Немає замовлення з id={item.Id}.");
+            _cache[item.Id] = item;
+            Flush();
+        }
     }
 
     public bool Remove(string id)
     {
-        EnsureLoaded();
-        if (!_cache.Remove(id)) return false;
-        Flush();
-        return true;
+        lock (_gate)
+        {
+            EnsureLoaded();
+            if (!_cache.Remove(id)) return false;
+            Flush();
+            return true;
+        }
     }
 }

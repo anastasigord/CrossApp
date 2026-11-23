@@ -11,6 +11,10 @@ public sealed class Order
 
     public string Id { get; }
     public string CustomerId { get; }
+
+    // ЛР 10: дата створення (варіант «Замовлення»: customer, createdAt, lines[])
+    public DateTimeOffset CreatedAt { get; }
+
     public OrderStatus Status { get; private set; } = OrderStatus.Draft;
 
     // Для сумісності зі сховищами та попередніми лабораторними
@@ -27,20 +31,22 @@ public sealed class Order
         _ => "чернетка"
     };
 
-    private Order(string id, string customerId)
+    private Order(string id, string customerId, DateTimeOffset createdAt)
     {
         Id = id;
         CustomerId = customerId;
+        CreatedAt = createdAt;
     }
 
-    public static Order Create(string id, string customerId)
+    // createdAt необов'язковий: старі виклики Order.Create(id, customerId) працюють без змін
+    public static Order Create(string id, string customerId, DateTimeOffset? createdAt = null)
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("Ідентифікатор замовлення обов'язковий", nameof(id));
         if (string.IsNullOrWhiteSpace(customerId))
             throw new ArgumentException("Ідентифікатор клієнта обов'язковий", nameof(customerId));
 
-        return new Order(id.Trim(), customerId.Trim());
+        return new Order(id.Trim(), customerId.Trim(), createdAt ?? DateTimeOffset.UtcNow);
     }
 
     public void AddLine(string productId, string name, decimal price, int quantity)
@@ -81,14 +87,27 @@ public sealed class Order
         Status = OrderStatus.Cancelled;
     }
 
+    // ЛР 10: повністю замінити (PUT) можна лише чернетку
+    public void EnsureEditable()
+    {
+        if (Status != OrderStatus.Draft)
+            throw new DomainException(
+                $"Замовлення {Id} {StatusText}, змінювати його не можна");
+    }
+
+    // ЛР 10: незалежна копія. API змінює копію і зберігає її через Update,
+    // тому спільний екземпляр у Singleton-сховищі не мутується з різних запитів.
+    public Order Clone() => FromDto(ToDto());
+
     public OrderDto ToDto() =>
-        new(Id, CustomerId, IsConfirmed, _lines.Select(l => l.ToDto()).ToList(), Status.ToString());
+        new(Id, CustomerId, IsConfirmed, _lines.Select(l => l.ToDto()).ToList(), Status.ToString(), CreatedAt);
 
     public static Order FromDto(OrderDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
 
-        var order = Create(dto.Id, dto.CustomerId);
+        // Старі файли без createdAt: дата = момент читання
+        var order = Create(dto.Id, dto.CustomerId, dto.CreatedAt);
 
         foreach (var l in dto.Lines ?? new List<OrderLineDto>())
             order.AddLine(l.ProductId, l.Name, l.Price, l.Quantity);

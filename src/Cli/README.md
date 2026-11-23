@@ -261,3 +261,82 @@ CROSSAPP_Orders__Currency=USD dotnet run --project src/Cli -- config
 **Команди:** `config` (параметри), `export [файл]` (уся колекція в JSON), `import [файл]` (ЛР 8).
 Запис JSON атомарний: спочатку `orders.json.tmp`, потім `File.Move(..., overwrite: true)`.
 Кирилиця зберігається без екранування (`UnsafeRelaxedJsonEscaping`).
+
+## Лабораторна робота 10: Minimal API, CRUD над Core, валідація, OpenAPI (Scalar)
+
+Друга точка входу `src/Api` поряд із `src/Cli`. Обидві використовують той самий `Core`;
+Core не залежить від ASP.NET Core. Сховище — `IOrderStore` з DI (Singleton), за замовчуванням
+`InMemoryOrderStore` з `SampleData` (18 замовлень). `Storage:Provider = File` вмикає `FileOrderStore`.
+
+**Порт: `http://localhost:5080`** (зафіксовано в `src/Api/Properties/launchSettings.json`).
+
+```
+dotnet run --project src/Api --urls http://localhost:5080
+```
+
+- Scalar UI: http://localhost:5080/scalar/v1 (лише Development)
+- OpenAPI: http://localhost:5080/openapi/v1.json (лише Development)
+- Запити для IDE: `src/Api/Api.http`
+
+### Маршрути
+
+| Метод | Шлях | Тіло | Коди відповідей |
+|---|---|---|---|
+| GET | `/api/orders?page=1&pageSize=20&search=&status=` | — | 200 `{items,total,page,pageSize}`, 400 |
+| GET | `/api/orders/{id}` | — | 200, 404 |
+| GET | `/api/orders/{id}/total` | — | 200, 404 |
+| POST | `/api/orders` | `SaveOrderRequest` | 201 + Location, 400 |
+| PUT | `/api/orders/{id}` | `SaveOrderRequest` | 200, 400, 404, 409 (не чернетка) |
+| DELETE | `/api/orders/{id}` | — | 204, 404 |
+| POST | `/api/orders/{id}/confirm` | — | 200, 404, 409 |
+| POST | `/api/orders/{id}/cancel` | — | 200, 404, 409 |
+| GET | `/health` | — | 200 |
+
+`SaveOrderRequest`: `{ "customerId": "C-001", "createdAt": "2026-11-20T10:00:00+02:00", "lines": [ { "productId", "name", "price", "quantity" } ] }`
+(`createdAt` необов'язковий). Відповідь `OrderResponse`: `id, customerId, createdAt, status, total, lines[] (+subtotal)`.
+
+### Приклади curl (macOS / Linux)
+
+```bash
+# створити -> 201 Created, Location: /api/orders/<id>
+curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/json" \
+  -d '{"customerId":"C-001","lines":[{"productId":"P-101","name":"Ноутбук Lenovo IdeaPad","price":18500,"quantity":1}]}'
+
+# прочитати / сума
+curl -i http://localhost:5080/api/orders/<id>
+curl -i http://localhost:5080/api/orders/<id>/total
+
+# замінити -> 200
+curl -i -X PUT http://localhost:5080/api/orders/<id> -H "Content-Type: application/json" \
+  -d '{"customerId":"C-002","lines":[{"productId":"P-104","name":"USB-C хаб","price":320,"quantity":3}]}'
+
+# невалідні дані -> 400 ValidationProblem
+curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/json" \
+  -d '{"customerId":"","lines":[{"productId":"","name":"","price":-5,"quantity":0}]}'
+
+# підтвердити двічі -> 200, потім 409 Conflict
+curl -i -X POST http://localhost:5080/api/orders/<id>/confirm
+
+# видалити -> 204, потім GET -> 404
+curl -i -X DELETE http://localhost:5080/api/orders/<id>
+curl -i http://localhost:5080/api/orders/<id>
+
+# пагінація і пошук (кирилицю кодуємо через -G --data-urlencode)
+curl -G http://localhost:5080/api/orders --data-urlencode "search=роутер" --data-urlencode "pageSize=5"
+```
+
+### Помилки
+
+- Валідація (FluentValidation, `ValidationFilter<T>` через `AddEndpointFilter`): 400 з `errors`
+  (`CustomerId`, `Lines`, `Lines[0].Quantity`, ...).
+- Тіло не розібралося (порожнє, кривий JSON, `"quantity":"abc"`): 400 ProblemDetails, не 500.
+- `DomainException` (повторне підтвердження, PUT підтвердженого): 409 через `ApiExceptionHandler`.
+- Решта винятків: 500 ProblemDetails без stack trace (`AddProblemDetails` + `UseExceptionHandler`).
+
+### Тести
+
+```
+dotnet test
+```
+`tests/Api.Tests` — інтеграційні тести на `WebApplicationFactory<Program>`: POST -> 201, GET за Location -> 200,
+повний цикл CRUD, 400/404/409, пагінація.
