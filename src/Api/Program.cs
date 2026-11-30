@@ -3,11 +3,8 @@ using Api.Contracts;
 using Api.Endpoints;
 using Api.Errors;
 using Api.Validation;
-using Core;
-using Core.Abstractions;
-using Core.Configuration;
-using Core.Storage;
 using FluentValidation;
+using Infrastructure;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,7 +16,7 @@ builder.Services.AddOpenApi(options =>
     {
         document.Info.Title = "CrossApp Orders API";
         document.Info.Version = "v1";
-        document.Info.Description = "ЛР 10: CRUD над Core для домену «Замовлення».";
+        document.Info.Description = "CRUD для домену «Замовлення» (SQLite).";
         return Task.CompletedTask;
     });
 });
@@ -35,24 +32,16 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // ---------- Валідація (FluentValidation): валідатор без стану -> Singleton ----------
 builder.Services.AddSingleton<IValidator<SaveOrderRequest>, SaveOrderRequestValidator>();
 
-// ---------- Сховище: Singleton, бо дані мають жити між запитами ----------
-// InMemoryOrderStore і FileOrderStore потокобезпечні (lock).
-// На ЛР 11 тут з'явиться EF Core + SQLite (Scoped), маршрути й DTO не зміняться.
-builder.Services.AddSingleton<IOrderStore>(sp =>
-{
-    var config = sp.GetRequiredService<IConfiguration>();
-    string provider = config["Storage:Provider"] ?? "Memory";
-
-    if (provider.Equals("File", StringComparison.OrdinalIgnoreCase))
-    {
-        var storage = config.GetSection("Storage").Get<StorageOptions>() ?? new StorageOptions();
-        return new FileOrderStore(storage.ResolveFullPath(AppContext.BaseDirectory));
-    }
-
-    return new InMemoryOrderStore(SampleData.Orders());
-});
+// ---------- Сховище: EF Core + SQLite (ЛР 11), DbContext і сховище — Scoped ----------
+builder.Services.AddOrderPersistence(
+    builder.Configuration.GetConnectionString("AppDb"),
+    builder.Environment.ContentRootPath);
 
 var app = builder.Build();
+
+// У Development схема оновлюється при старті; інакше — командою dotnet ef database update
+if (app.Environment.IsDevelopment())
+    app.Services.MigrateDatabase();
 
 app.UseExceptionHandler();   // виняток -> ProblemDetails без stack trace
 app.UseStatusCodePages();    // порожні 404/405/415 -> теж ProblemDetails

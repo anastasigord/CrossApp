@@ -340,3 +340,21 @@ dotnet test
 ```
 `tests/Api.Tests` — інтеграційні тести на `WebApplicationFactory<Program>`: POST -> 201, GET за Location -> 200,
 повний цикл CRUD, 400/404/409, пагінація.
+
+## Лабораторна робота 11: EF Core + SQLite
+
+Сховище Api замінено на `EfOrderStore` (проєкт `src/Infrastructure`). Маршрути, DTO та формат JSON не змінилися.
+`Core` не залежить від Entity Framework Core. Таблиці: `Orders` 1:N `OrderLines` (каскадне видалення).
+
+Рядок підключення — ключ `ConnectionStrings:AppDb` (`src/Api/appsettings.json`, змінна середовища
+`ConnectionStrings__AppDb`). Відносний шлях відраховується від каталогу застосунку: `src/Api/data/app.db`.
+
+```
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/Infrastructure --startup-project src/Api
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
+```
+
+Скинути БД: `dotnet ef database drop --project src/Infrastructure --startup-project src/Api`,
+потім `database update`. Файли `*.db` не комітяться, каталог `Migrations` комітиться.

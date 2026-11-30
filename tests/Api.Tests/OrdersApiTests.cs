@@ -3,13 +3,12 @@ using System.Net.Http.Json;
 using System.Text;
 using Api.Contracts;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Api.Tests;
 
 // Додаткове завдання 4: інтеграційні тести через WebApplicationFactory.
-// Сервер піднімається в пам'яті (без порту), середовище Development, сховище InMemoryOrderStore.
-public class OrdersApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+// Сервер піднімається в пам'яті (без порту), середовище Development, тимчасовий файл SQLite (ApiFactory).
+public class OrdersApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
 
