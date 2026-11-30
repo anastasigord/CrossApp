@@ -32,6 +32,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // ---------- Валідація (FluentValidation): валідатор без стану -> Singleton ----------
 builder.Services.AddSingleton<IValidator<SaveOrderRequest>, SaveOrderRequestValidator>();
 
+// ---------- CORS: потрібен браузерним клієнтам (WASM); InteractiveServer звертається server-to-server ----------
+var webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:5090";
+builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(webOrigin)
+    .AllowAnyHeader().AllowAnyMethod()));
+
 // ---------- Сховище: EF Core + SQLite (ЛР 11), DbContext і сховище — Scoped ----------
 builder.Services.AddOrderPersistence(
     builder.Configuration.GetConnectionString("AppDb"),
@@ -45,6 +50,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();   // виняток -> ProblemDetails без stack trace
 app.UseStatusCodePages();    // порожні 404/405/415 -> теж ProblemDetails
+app.UseCors("web");          // до маршрутів
 
 // OpenAPI і Scalar лише в Development: у Production не відкриваємо опис усіх маршрутів
 if (app.Environment.IsDevelopment())

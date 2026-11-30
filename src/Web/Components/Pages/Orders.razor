@@ -1,0 +1,109 @@
+@page "/orders"
+@inject OrdersApiClient Api
+@inject IJSRuntime Js
+
+<PageTitle>Замовлення</PageTitle>
+<h1>Замовлення</h1>
+
+<div class="d-flex gap-2 mb-3 flex-wrap">
+    <a class="btn btn-primary" href="orders/new">Додати</a>
+    <input class="form-control w-auto" placeholder="Пошук: клієнт, товар, id" @bind="search" />
+    <select class="form-select w-auto" @bind="status">
+        <option value="">Усі статуси</option>
+        <option value="Draft">Чернетки</option>
+        <option value="Confirmed">Підтверджені</option>
+        <option value="Cancelled">Скасовані</option>
+    </select>
+    <button class="btn btn-outline-secondary" @onclick="SearchAsync">Знайти</button>
+</div>
+
+@if (actionError is not null)
+{
+    <div class="alert alert-warning">@actionError</div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+else if (data is null)
+{
+    <p><em>Завантаження…</em></p>
+}
+else if (data.Items.Count == 0)
+{
+    <p>Записів ще немає.</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr><th>Id</th><th>Клієнт</th><th>Дата</th><th>Статус</th><th>Рядків</th><th class="text-end">Сума, грн</th><th>Дії</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var order in data.Items)
+            {
+                <tr @key="order.Id">
+                    <td><code>@order.Id</code></td>
+                    <td>@order.CustomerId</td>
+                    <td>@order.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>@OrderStatusText.Of(order.Status)</td>
+                    <td>@order.Lines.Count</td>
+                    <td class="text-end">@order.Total.ToString("N2")</td>
+                    <td class="text-nowrap">
+                        <a class="btn btn-sm btn-outline-primary" href="@($"orders/{order.Id}")">Редагувати</a>
+                        <button class="btn btn-sm btn-outline-success" @onclick="() => RunAsync(Api.ConfirmAsync(order.Id))">Підтвердити</button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => RunAsync(Api.CancelAsync(order.Id))">Скасувати</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(order.Id)">Видалити</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="d-flex gap-2 align-items-center">
+        <button class="btn btn-sm btn-outline-secondary" disabled="@(page <= 1)" @onclick="() => GoAsync(page - 1)">Назад</button>
+        <span>Сторінка @data.Page, усього записів: @data.Total</span>
+        <button class="btn btn-sm btn-outline-secondary" disabled="@(page * PageSize >= data.Total)" @onclick="() => GoAsync(page + 1)">Далі</button>
+    </div>
+}
+
+@code {
+    private const int PageSize = 10;
+    private OrderPage? data;
+    private string? error;
+    private string? actionError;
+    private string search = "";
+    private string status = "";
+    private int page = 1;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var response = await Api.ListAsync(page, PageSize, search, status);
+        data = response.Value;
+        error = response.Error;
+    }
+
+    private Task SearchAsync() => GoAsync(1);
+
+    private Task GoAsync(int target)
+    {
+        page = target;
+        actionError = null;
+        return LoadAsync();
+    }
+
+    private async Task RunAsync(Task<ApiResult> action)
+    {
+        var result = await action;
+        actionError = result.Ok ? null : result.Message;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(string id)
+    {
+        if (await Js.InvokeAsync<bool>("confirm", $"Видалити замовлення {id}?"))
+            await RunAsync(Api.DeleteAsync(id));
+    }
+}
