@@ -29,28 +29,29 @@ public sealed class OrderService(IOrderStore store, IEnumerable<INotificationSin
             sink.Notify(args);
     }
 
-    public Order CreateOrder(string customerId)
+    public async Task<Order> CreateOrderAsync(string customerId, CancellationToken ct = default)
     {
         var order = Order.Create("NEW-" + Guid.NewGuid().ToString("N")[..8], customerId);
-        _store.Add(order);
+        await _store.AddAsync(order, ct);
         OnChanged(order, OrderChangeKind.OrderCreated); // після зміни, не до
         return order;
     }
 
-    public Order AddLine(string orderId, string productId, string name, decimal price, int quantity)
+    public async Task<Order> AddLineAsync(
+        string orderId, string productId, string name, decimal price, int quantity, CancellationToken ct = default)
     {
-        var order = GetOrder(orderId);
+        var order = await GetOrderAsync(orderId, ct);
         order.AddLine(productId, name, price, quantity); // інваріанти: при винятку сповіщення не буде
-        _store.Update(order);
+        await _store.UpdateAsync(order, ct);
         OnChanged(order, OrderChangeKind.LineAdded);
         return order;
     }
 
-    public Order ConfirmOrder(string orderId)
+    public async Task<Order> ConfirmOrderAsync(string orderId, CancellationToken ct = default)
     {
-        var order = GetOrder(orderId);
+        var order = await GetOrderAsync(orderId, ct);
         order.Confirm(); // інваріанти: при винятку сповіщення не буде
-        _store.Update(order);
+        await _store.UpdateAsync(order, ct);
         OnChanged(order, OrderChangeKind.OrderConfirmed);
         return order;
     }
@@ -72,9 +73,9 @@ public sealed class OrderService(IOrderStore store, IEnumerable<INotificationSin
         {
             ct.ThrowIfCancellationRequested();
 
-            if (_store.GetById(item.Id) is null)
+            if (await _store.GetByIdAsync(item.Id, ct) is null)
             {
-                _store.Add(item);
+                await _store.AddAsync(item, ct);
                 OnChanged(item, OrderChangeKind.OrderCreated); // подія для кожного доданого
                 added++;
             }
@@ -97,9 +98,9 @@ public sealed class OrderService(IOrderStore store, IEnumerable<INotificationSin
         var processed = 0;
         await foreach (var item in importer.StreamAsync(path, ct).WithCancellation(ct))
         {
-            if (_store.GetById(item.Id) is null)
+            if (await _store.GetByIdAsync(item.Id, ct) is null)
             {
-                _store.Add(item);
+                await _store.AddAsync(item, ct);
                 OnChanged(item, OrderChangeKind.OrderCreated);
                 added++;
             }
@@ -110,19 +111,19 @@ public sealed class OrderService(IOrderStore store, IEnumerable<INotificationSin
         return added;
     }
 
-    public IReadOnlyList<Order> All() => _store.List();
+    public Task<IReadOnlyList<Order>> AllAsync(CancellationToken ct = default) => _store.ListAsync(ct);
 
     // Нормальна відсутність запису: повертає null
-    public Order? Find(string id) => _store.GetById(id);
+    public Task<Order?> FindAsync(string id, CancellationToken ct = default) => _store.GetByIdAsync(id, ct);
 
     // Відсутність запису як порушення бізнес-правила
-    public Order GetOrder(string id) =>
-        _store.GetById(id) ?? throw new DomainException($"Немає замовлення з id={id}.");
+    public async Task<Order> GetOrderAsync(string id, CancellationToken ct = default) =>
+        await _store.GetByIdAsync(id, ct) ?? throw new DomainException($"Немає замовлення з id={id}.");
 
     // Func: критерій пошуку задає той, хто викликає
-    public IReadOnlyList<Order> FindAll(Func<Order, bool> predicate)
+    public async Task<IReadOnlyList<Order>> FindAllAsync(Func<Order, bool> predicate, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        return _store.List().Where(predicate).ToList();
+        return (await _store.ListAsync(ct)).Where(predicate).ToList();
     }
 }

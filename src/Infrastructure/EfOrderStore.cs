@@ -5,26 +5,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure;
 
-// Реалізація IOrderStore на EF Core. Читання — AsNoTracking, запис — SaveChanges.
-// Синхронні виклики — свідоме спрощення: контракт IOrderStore не змінюється.
+// Реалізація IOrderStore на EF Core. Читання — AsNoTracking, запис — SaveChangesAsync.
+// CancellationToken доходить до бази: скасований HTTP-запит не виконується далі.
 public sealed class EfOrderStore(AppDbContext db) : IOrderStore
 {
-    public IReadOnlyList<Order> List() =>
-        WithLines()
-            .OrderBy(o => o.Id)
-            .AsEnumerable()
-            .Select(ToDomain)
-            .ToList();
+    public async Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default)
+    {
+        var rows = await WithLines().OrderBy(o => o.Id).ToListAsync(ct);
+        return rows.Select(ToDomain).ToList();
+    }
 
-    public Order? GetById(string id) =>
-        WithLines().SingleOrDefault(o => o.Id == id) is { } row
+    public async Task<Order?> GetByIdAsync(string id, CancellationToken ct = default) =>
+        await WithLines().SingleOrDefaultAsync(o => o.Id == id, ct) is { } row
             ? ToDomain(row)
             : null;
 
-    public void Add(Order item)
+    public async Task AddAsync(Order item, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (db.Orders.Any(o => o.Id == item.Id))
+        if (await db.Orders.AnyAsync(o => o.Id == item.Id, ct))
             throw new InvalidOperationException($"Замовлення з id={item.Id} уже існує.");
 
         db.Orders.Add(new OrderRow
@@ -35,13 +34,13 @@ public sealed class EfOrderStore(AppDbContext db) : IOrderStore
             Status = item.Status,
             Lines = item.Lines.Select(ToRow).ToList()
         });
-        db.SaveChanges();
+        await db.SaveChangesAsync(ct);
     }
 
-    public void Update(Order item)
+    public async Task UpdateAsync(Order item, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(item);
-        var row = db.Orders.Include(o => o.Lines).SingleOrDefault(o => o.Id == item.Id)
+        var row = await db.Orders.Include(o => o.Lines).SingleOrDefaultAsync(o => o.Id == item.Id, ct)
             ?? throw new InvalidOperationException($"Немає замовлення з id={item.Id}.");
 
         row.CustomerId = item.CustomerId;
@@ -52,17 +51,17 @@ public sealed class EfOrderStore(AppDbContext db) : IOrderStore
         db.OrderLines.RemoveRange(row.Lines);
         row.Lines = item.Lines.Select(ToRow).ToList();
 
-        db.SaveChanges();
+        await db.SaveChangesAsync(ct);
     }
 
-    public bool Remove(string id)
+    public async Task<bool> RemoveAsync(string id, CancellationToken ct = default)
     {
-        var row = db.Orders.SingleOrDefault(o => o.Id == id);
+        var row = await db.Orders.SingleOrDefaultAsync(o => o.Id == id, ct);
         if (row is null)
             return false;
 
         db.Orders.Remove(row);   // рядки видаляються каскадно
-        db.SaveChanges();
+        await db.SaveChangesAsync(ct);
         return true;
     }
 

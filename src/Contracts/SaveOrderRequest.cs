@@ -1,4 +1,4 @@
-namespace Api.Contracts;
+namespace Shared.Contracts;
 
 // Вхідний DTO для POST і PUT. Без Id і Status: id видає сервер,
 // статус змінюють лише окремі дії /confirm і /cancel.

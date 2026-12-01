@@ -1,5 +1,5 @@
 using System.Net.Http.Json;
-using Api.Contracts;
+using Shared.Contracts;
 
 namespace Api.Tests;
 

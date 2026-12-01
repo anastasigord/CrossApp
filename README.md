@@ -388,3 +388,20 @@ CORS потрібен браузерним клієнтам (WebAssembly, JS) з
 | Дії в списку | `/orders` | `POST .../confirm`, `.../cancel`, `DELETE` | 200/204, 404, 409 |
 
 ![Список замовлень](docs/orders-list.png)
+
+### Додаткове завдання ЛР 11: async-контракт
+
+`IOrderStore` повністю асинхронний (`ListAsync`, `GetByIdAsync`, `AddAsync`, `UpdateAsync`, `RemoveAsync`),
+`CancellationToken` передається від HTTP-запиту через маршрути до EF Core (`ToListAsync`, `SaveChangesAsync`).
+Асинхронними стали також `OrderService`, виклики в Cli та тести. Маршрути й JSON не змінилися.
+
+### Додаткові завдання ЛР 12
+
+1. Видалення з підтвердженням і оновленням списку без перезавантаження сторінки (`Orders.razor`).
+2. Пошук і сортування на боці Api: `GET /api/orders?search=&status=&sort=createdAt|total|customer&dir=asc|desc`
+   (невідоме значення — 400).
+3. Спільний проєкт `src/Contracts` з DTO для Api та Web. Плюси: один опис контракту, невідповідність полів
+   видно під час компіляції. Мінуси: клієнт і сервер зв'язані спільною збіркою та версіюються разом;
+   не-.NET клієнтам вона не допомагає. Web, як і раніше, не посилається на Core та Infrastructure.
+4. Скасування запитів: сторінки тримають `CancellationTokenSource` і скасовують попередній запит
+   при новому пошуку або переході (`IDisposable`).

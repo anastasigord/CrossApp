@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Core.Abstractions;
 using Core.Domain;
 
@@ -28,7 +30,9 @@ public sealed class FileOrderStore(string path) : IOrderStore
 
     private void Flush() => JsonOrderFile.Save(_path, _cache.Values);
 
-    public IReadOnlyList<Order> List()
+    public Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default) => Task.FromResult(List());
+
+    private IReadOnlyList<Order> List()
     {
         lock (_gate)
         {
@@ -37,7 +41,9 @@ public sealed class FileOrderStore(string path) : IOrderStore
         }
     }
 
-    public Order? GetById(string id)
+    public Task<Order?> GetByIdAsync(string id, CancellationToken ct = default) => Task.FromResult(GetById(id));
+
+    private Order? GetById(string id)
     {
         lock (_gate)
         {
@@ -46,7 +52,13 @@ public sealed class FileOrderStore(string path) : IOrderStore
         }
     }
 
-    public void Add(Order item)
+    public Task AddAsync(Order item, CancellationToken ct = default)
+    {
+        Add(item);
+        return Task.CompletedTask;
+    }
+
+    private void Add(Order item)
     {
         ArgumentNullException.ThrowIfNull(item);
         lock (_gate)
@@ -59,7 +71,13 @@ public sealed class FileOrderStore(string path) : IOrderStore
         }
     }
 
-    public void Update(Order item)
+    public Task UpdateAsync(Order item, CancellationToken ct = default)
+    {
+        Update(item);
+        return Task.CompletedTask;
+    }
+
+    private void Update(Order item)
     {
         ArgumentNullException.ThrowIfNull(item);
         lock (_gate)
@@ -72,7 +90,9 @@ public sealed class FileOrderStore(string path) : IOrderStore
         }
     }
 
-    public bool Remove(string id)
+    public Task<bool> RemoveAsync(string id, CancellationToken ct = default) => Task.FromResult(Remove(id));
+
+    private bool Remove(string id)
     {
         lock (_gate)
         {

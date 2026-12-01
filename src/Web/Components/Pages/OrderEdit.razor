@@ -2,6 +2,7 @@
 @page "/orders/{Id}"
 @inject OrdersApiClient Api
 @inject NavigationManager Navigation
+@implements IDisposable
 
 <PageTitle>@Title</PageTitle>
 <h1>@Title</h1>
@@ -82,6 +83,7 @@ else
     private string? loadError;
     private string? saveError;
     private bool saving;
+    private CancellationTokenSource? loading;
 
     private string Title => Id is null ? "Нове замовлення" : $"Замовлення {Id}";
 
@@ -98,7 +100,24 @@ else
         }
         else
         {
-            var response = await Api.FindAsync(Id);
+            // швидкий перехід на інше замовлення скасовує попереднє завантаження
+            loading?.Cancel();
+            loading?.Dispose();
+            var cts = loading = new CancellationTokenSource();
+
+            ApiResponse<OrderResponse> response;
+            try
+            {
+                response = await Api.FindAsync(Id, cts.Token);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (cts != loading)
+                return;
+
             if (response.Value is not { } order)
             {
                 loadError = response.Error;
@@ -119,6 +138,13 @@ else
         serverErrors = new ValidationMessageStore(editContext);
         editContext.OnFieldChanged += (_, e) => serverErrors.Clear(e.FieldIdentifier);
         editContext.OnValidationRequested += (_, _) => serverErrors.Clear();
+    }
+
+    public void Dispose()
+    {
+        loading?.Cancel();
+        loading?.Dispose();
+        loading = null;
     }
 
     private async Task SaveAsync()

@@ -1,6 +1,7 @@
 @page "/orders"
 @inject OrdersApiClient Api
 @inject IJSRuntime Js
+@implements IDisposable
 
 <PageTitle>Замовлення</PageTitle>
 <h1>Замовлення</h1>
@@ -13,6 +14,15 @@
         <option value="Draft">Чернетки</option>
         <option value="Confirmed">Підтверджені</option>
         <option value="Cancelled">Скасовані</option>
+    </select>
+    <select class="form-select w-auto" @bind="sort">
+        <option value="createdAt">За датою</option>
+        <option value="total">За сумою</option>
+        <option value="customer">За клієнтом</option>
+    </select>
+    <select class="form-select w-auto" @bind="dir">
+        <option value="desc">За спаданням</option>
+        <option value="asc">За зростанням</option>
     </select>
     <button class="btn btn-outline-secondary" @onclick="SearchAsync">Знайти</button>
 </div>
@@ -69,20 +79,45 @@ else
 
 @code {
     private const int PageSize = 10;
-    private OrderPage? data;
+    private PagedResponse<OrderResponse>? data;
     private string? error;
     private string? actionError;
     private string search = "";
     private string status = "";
     private int page = 1;
+    private string sort = "createdAt";
+    private string dir = "desc";
+    private CancellationTokenSource? loading;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // Новий запит скасовує попередній; перехід зі сторінки — теж (Dispose)
     private async Task LoadAsync()
     {
-        var response = await Api.ListAsync(page, PageSize, search, status);
-        data = response.Value;
-        error = response.Error;
+        loading?.Cancel();
+        loading?.Dispose();
+        var cts = loading = new CancellationTokenSource();
+
+        try
+        {
+            var response = await Api.ListAsync(page, PageSize, search, status, sort, dir, cts.Token);
+            if (cts != loading)
+                return;   // відповідь на застарілий запит не показуємо
+
+            data = response.Value;
+            error = response.Error;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // скасування — не помилка
+        }
+    }
+
+    public void Dispose()
+    {
+        loading?.Cancel();
+        loading?.Dispose();
+        loading = null;
     }
 
     private Task SearchAsync() => GoAsync(1);

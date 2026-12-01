@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Shared.Contracts;
 using Web.Contracts;
 
 namespace Web.Services;
@@ -10,19 +11,20 @@ public sealed class OrdersApiClient(HttpClient http)
 {
     private const string Unavailable = "Api недоступний. Перевірте, чи запущено src/Api.";
 
-    public Task<ApiResponse<OrderPage>> ListAsync(
-        int page, int pageSize, string? search, string? status, CancellationToken ct = default)
+    public Task<ApiResponse<PagedResponse<OrderResponse>>> ListAsync(
+        int page, int pageSize, string? search, string? status, string sort, string dir,
+        CancellationToken ct = default)
     {
-        var url = $"api/orders?page={page}&pageSize={pageSize}";
+        var url = $"api/orders?page={page}&pageSize={pageSize}&sort={sort}&dir={dir}";
         if (!string.IsNullOrWhiteSpace(search))
             url += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrWhiteSpace(status))
             url += $"&status={Uri.EscapeDataString(status)}";
-        return GetAsync<OrderPage>(url, ct);
+        return GetAsync<PagedResponse<OrderResponse>>(url, ct);
     }
 
-    public Task<ApiResponse<OrderDto>> FindAsync(string id, CancellationToken ct = default) =>
-        GetAsync<OrderDto>($"api/orders/{Uri.EscapeDataString(id)}", ct);
+    public Task<ApiResponse<OrderResponse>> FindAsync(string id, CancellationToken ct = default) =>
+        GetAsync<OrderResponse>($"api/orders/{Uri.EscapeDataString(id)}", ct);
 
     public Task<ApiResult> CreateAsync(OrderModel model, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "api/orders", model, ct);
@@ -64,7 +66,7 @@ public sealed class OrdersApiClient(HttpClient http)
         {
             using var request = new HttpRequestMessage(method, url);
             if (model is not null)
-                request.Content = JsonContent.Create(model);
+                request.Content = JsonContent.Create(ToRequest(model));
 
             using var response = await http.SendAsync(request, ct);
             if (response.IsSuccessStatusCode)
@@ -87,6 +89,10 @@ public sealed class OrdersApiClient(HttpClient http)
             return new ApiResult(false, Unavailable);
         }
     }
+
+    private static SaveOrderRequest ToRequest(OrderModel model) =>
+        new(model.CustomerId, model.CreatedAt,
+            model.Lines.Select(l => new SaveOrderLineRequest(l.ProductId, l.Name, l.Price, l.Quantity)).ToList());
 
     // Мережева помилка або таймаут (але не скасування самим викликачем)
     private static bool IsUnavailable(Exception ex, CancellationToken ct) =>

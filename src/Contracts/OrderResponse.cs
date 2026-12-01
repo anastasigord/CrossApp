@@ -1,4 +1,4 @@
-namespace Api.Contracts;
+namespace Shared.Contracts;
 
 // Вихідні DTO: HTTP-контракт, який з ЛР 12 читатиме Blazor-клієнт.
 // Назви полів у JSON — camelCase (політика System.Text.Json за замовчуванням в ASP.NET Core).

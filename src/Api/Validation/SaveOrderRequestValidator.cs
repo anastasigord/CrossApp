@@ -1,4 +1,4 @@
-using Api.Contracts;
+using Shared.Contracts;
 using FluentValidation;
 
 namespace Api.Validation;

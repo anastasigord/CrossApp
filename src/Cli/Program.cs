@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Cli;
 using Cli.Sinks;
 using Core;
@@ -57,7 +58,7 @@ var service = new OrderService(store);
 // Зіпсований файл даних: зрозуміле повідомлення замість стектрейсу
 try
 {
-    _ = service.All();
+    _ = await service.AllAsync();
 }
 catch (StorageException ex)
 {
@@ -79,7 +80,7 @@ if (command == "import")
 
 // ---------- Звіти (ЛР 7) ----------
 if (command != "events")
-    return ReportCommands.Run(command, service.All());
+    return ReportCommands.Run(command, await service.AllAsync());
 
 // =====================================================================
 // Нижче сценарій ЛР 6 (події). Запускається командою: events
@@ -94,7 +95,7 @@ if (useCache)
     Console.WriteLine($"Обгортає: {(useFile ? nameof(FileOrderStore) : nameof(InMemoryOrderStore))}");
 if (useFile)
     Console.WriteLine($"Файл: {settings.DataFile}");
-Console.WriteLine($"Замовлень у сховищі на старті: {service.All().Count}");
+Console.WriteLine($"Замовлень у сховищі на старті: {(await service.AllAsync()).Count}");
 Console.WriteLine();
 
 // ---------- Лог: шлях через Path.Combine, каталог створюємо кодом ----------
@@ -117,48 +118,48 @@ service.Changed += (_, _) => changes++;
 
 // ---------- Створення, рядки, підтвердження (кожна операція дає рівно одну подію) ----------
 Console.WriteLine("Успішні операції (події):");
-var created = service.CreateOrder("C-200");
+var created = await service.CreateOrderAsync("C-200");
 Console.WriteLine($"Створено замовлення {created.Id} (клієнт {created.CustomerId})");
 
-var o = service.AddLine(created.Id, "P-101", "Кабель UTP cat6", 25m, 50);
+var o = await service.AddLineAsync(created.Id, "P-101", "Кабель UTP cat6", 25m, 50);
 Console.WriteLine($"Додано рядок: {o.Lines[^1]}");
-o = service.AddLine(created.Id, "P-102", "Роз'єм RJ-45", 3.5m, 100);
+o = await service.AddLineAsync(created.Id, "P-102", "Роз'єм RJ-45", 3.5m, 100);
 Console.WriteLine($"Додано рядок: {o.Lines[^1]}");
 
-service.ConfirmOrder(created.Id);
-Console.WriteLine($"Підтверджено: {service.GetOrder(created.Id)}");
+await service.ConfirmOrderAsync(created.Id);
+Console.WriteLine($"Підтверджено: {await service.GetOrderAsync(created.Id)}");
 Console.WriteLine($"Подій отримано: {changes}");
 Console.WriteLine();
 
 Console.WriteLine("Список замовлень:");
-foreach (var order in service.All())
+foreach (var order in await service.AllAsync())
     Console.WriteLine($"  {order}");
 Console.WriteLine();
 
 // ---------- Пошук за id ----------
 Console.WriteLine("Пошук за id:");
-Console.WriteLine($"  {created.Id}: {service.Find(created.Id)?.ToString() ?? "не знайдено"}");
-Console.WriteLine($"  NEW-nope: {service.Find("NEW-nope")?.ToString() ?? "не знайдено"}");
+Console.WriteLine($"  {created.Id}: {(await service.FindAsync(created.Id))?.ToString() ?? "не знайдено"}");
+Console.WriteLine($"  NEW-nope: {(await service.FindAsync("NEW-nope"))?.ToString() ?? "не знайдено"}");
 Console.WriteLine();
 
 // ---------- Сценарій відмови: текст помилки є, події немає ----------
-var draft = service.CreateOrder("C-202"); // порожня чернетка (це ще одна подія)
+var draft = await service.CreateOrderAsync("C-202"); // порожня чернетка (це ще одна подія)
 int beforeFailures = changes;
 
 Console.WriteLine();
 Console.WriteLine("Обробка помилок (нових подій бути не повинно):");
-TryDo("від'ємна кількість",
-    () => service.AddLine(draft.Id, "P-1", "Товар", 10m, -5));
-TryDo("підтвердження порожнього замовлення",
-    () => service.ConfirmOrder(draft.Id));
-TryDo("рядок у неіснуюче замовлення",
-    () => service.AddLine("NEW-nope", "P-1", "Товар", 10m, 1));
-TryDo("дубль id у сховищі",
-    () => store.Add(Order.Create(created.Id, "C-999")));
-TryDo("рядок у підтверджене замовлення",
-    () => service.AddLine(created.Id, "P-1", "Товар", 10m, 1));
-TryDo("повторне підтвердження",
-    () => service.ConfirmOrder(created.Id));
+await TryDoAsync("від'ємна кількість",
+    () => service.AddLineAsync(draft.Id, "P-1", "Товар", 10m, -5));
+await TryDoAsync("підтвердження порожнього замовлення",
+    () => service.ConfirmOrderAsync(draft.Id));
+await TryDoAsync("рядок у неіснуюче замовлення",
+    () => service.AddLineAsync("NEW-nope", "P-1", "Товар", 10m, 1));
+await TryDoAsync("дубль id у сховищі",
+    () => store.AddAsync(Order.Create(created.Id, "C-999")));
+await TryDoAsync("рядок у підтверджене замовлення",
+    () => service.AddLineAsync(created.Id, "P-1", "Товар", 10m, 1));
+await TryDoAsync("повторне підтвердження",
+    () => service.ConfirmOrderAsync(created.Id));
 Console.WriteLine($"Нових подій після відмов: {changes - beforeFailures}");
 Console.WriteLine();
 
@@ -166,14 +167,14 @@ Console.WriteLine();
 Console.WriteLine("Відписка (-=):");
 int beforeUnsubscribe = changes;
 service.Changed -= OnOrderChanged;
-service.AddLine(draft.Id, "P-2", "Товар", 10m, 1);
-Console.WriteLine($"  Рядків у чернетці {draft.Id}: {service.GetOrder(draft.Id).Lines.Count}");
+await service.AddLineAsync(draft.Id, "P-2", "Товар", 10m, 1);
+Console.WriteLine($"  Рядків у чернетці {draft.Id}: {(await service.GetOrderAsync(draft.Id)).Lines.Count}");
 Console.WriteLine($"  Подій отримано: {changes} (+{changes - beforeUnsubscribe}: лише лямбда-лічильник)");
 Console.WriteLine();
 
 // ---------- Func: делегат, коли потрібне значення у відповідь ----------
 Console.WriteLine("Пошук за делегатом Func<Order, bool>:");
-PrintFound("Сума більша за 1000", service.FindAll(ord => ord.Total > 1000m));
+PrintFound("Сума більша за 1000", await service.FindAllAsync(ord => ord.Total > 1000m));
 Console.WriteLine();
 
 if (useSearch)
@@ -182,10 +183,10 @@ if (useSearch)
     Func<Order, bool> byPrefix = ord => ord.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     Func<Order, bool> confirmedOnly = ord => ord.IsConfirmed;
 
-    PrintFound("Id починається з O-", service.FindAll(byPrefix));
-    PrintFound("Лише підтверджені", service.FindAll(confirmedOnly));
+    PrintFound("Id починається з O-", await service.FindAllAsync(byPrefix));
+    PrintFound("Лише підтверджені", await service.FindAllAsync(confirmedOnly));
     PrintFound("Id починається з NEW- і підтверджене",
-        service.FindAll(ord => ord.Id.StartsWith("NEW-", StringComparison.OrdinalIgnoreCase)
+        await service.FindAllAsync(ord => ord.Id.StartsWith("NEW-", StringComparison.OrdinalIgnoreCase)
                                && ord.IsConfirmed));
     Console.WriteLine();
 }
@@ -194,9 +195,9 @@ if (useSearch)
 if (store is CachingOrderStore cache)
 {
     Console.WriteLine("Кеш:");
-    service.CreateOrder("C-201"); // зміна скидає кеш
+    await service.CreateOrderAsync("C-201"); // зміна скидає кеш
     int before = cache.InnerListCalls;
-    service.All(); service.All(); service.All();
+    await service.AllAsync(); await service.AllAsync(); await service.AllAsync();
     Console.WriteLine("  Нове замовлення додано, кеш скинуто");
     Console.WriteLine($"  Три читання списку підряд: звернень до внутрішнього сховища {cache.InnerListCalls - before}");
     Console.WriteLine();
@@ -213,9 +214,9 @@ if (args.Contains("--extra"))
         new InMemoryOrderStore(),
         new INotificationSink[] { new ConsoleSink(), new FileSink(sinkLog) });
 
-    var sinkOrder = sinkService.CreateOrder("C-300");
-    sinkService.AddLine(sinkOrder.Id, "P-1", "Товар", 100m, 2);
-    sinkService.ConfirmOrder(sinkOrder.Id);
+    var sinkOrder = await sinkService.CreateOrderAsync("C-300");
+    await sinkService.AddLineAsync(sinkOrder.Id, "P-1", "Товар", 100m, 2);
+    await sinkService.ConfirmOrderAsync(sinkOrder.Id);
     Console.WriteLine($"  Рядків у {sinkLog}: {File.ReadAllLines(sinkLog).Length}");
     Console.WriteLine();
 
@@ -255,11 +256,11 @@ static void PrintFound(string title, IReadOnlyList<Order> found)
         Console.WriteLine($"    {f}");
 }
 
-static void TryDo(string title, Action action)
+static async Task TryDoAsync(string title, Func<Task> action)
 {
     try
     {
-        action();
+        await action();
         Console.WriteLine($"  {title}: виняток НЕ спрацював!");
     }
     catch (Exception ex)

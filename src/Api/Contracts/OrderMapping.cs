@@ -1,4 +1,5 @@
 using Core.Domain;
+using Shared.Contracts;
 
 namespace Api.Contracts;
 

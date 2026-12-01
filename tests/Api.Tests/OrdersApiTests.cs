@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using Api.Contracts;
+using Shared.Contracts;
 using Microsoft.AspNetCore.Http;
 
 namespace Api.Tests;
