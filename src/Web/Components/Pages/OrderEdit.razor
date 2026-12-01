@@ -1,0 +1,166 @@
+@page "/orders/new"
+@page "/orders/{Id}"
+@inject OrdersApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>@Title</PageTitle>
+<h1>@Title</h1>
+
+@if (loadError is not null)
+{
+    <div class="alert alert-danger">@loadError</div>
+    <a href="orders">До списку</a>
+}
+else if (editContext is null)
+{
+    <p><em>Завантаження…</em></p>
+}
+else
+{
+    @if (saveError is not null)
+    {
+        <div class="alert alert-danger">@saveError</div>
+    }
+
+    <EditForm EditContext="editContext" OnValidSubmit="SaveAsync" FormName="order">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3 col-md-4">
+            <label class="form-label" for="customer">Клієнт</label>
+            <InputText id="customer" class="form-control" @bind-Value="model.CustomerId" />
+            <ValidationMessage For="() => model.CustomerId" />
+        </div>
+
+        <div class="mb-3 col-md-4">
+            <label class="form-label" for="created">Дата створення (необов'язково)</label>
+            <InputDate id="created" class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="model.CreatedAt" />
+            <ValidationMessage For="() => model.CreatedAt" />
+        </div>
+
+        <h2 class="h5">Рядки замовлення</h2>
+        <ValidationMessage For="() => model.Lines" />
+
+        @foreach (var line in model.Lines)
+        {
+            <div class="row g-2 mb-2" @key="line">
+                <div class="col-md-2">
+                    <InputText class="form-control" placeholder="Код товару" @bind-Value="line.ProductId" />
+                    <ValidationMessage For="() => line.ProductId" />
+                </div>
+                <div class="col-md-4">
+                    <InputText class="form-control" placeholder="Назва" @bind-Value="line.Name" />
+                    <ValidationMessage For="() => line.Name" />
+                </div>
+                <div class="col-md-2">
+                    <InputNumber class="form-control" placeholder="Ціна" @bind-Value="line.Price" />
+                    <ValidationMessage For="() => line.Price" />
+                </div>
+                <div class="col-md-2">
+                    <InputNumber class="form-control" placeholder="Кількість" @bind-Value="line.Quantity" />
+                    <ValidationMessage For="() => line.Quantity" />
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-outline-danger" @onclick="() => model.Lines.Remove(line)">Прибрати</button>
+                </div>
+            </div>
+        }
+
+        <button type="button" class="btn btn-outline-secondary mb-3" @onclick="() => model.Lines.Add(new())">Додати рядок</button>
+        <div>
+            <button type="submit" class="btn btn-primary" disabled="@saving">Зберегти</button>
+            <a class="btn btn-link" href="orders">До списку</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private OrderModel model = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? serverErrors;
+    private string? loadError;
+    private string? saveError;
+    private bool saving;
+
+    private string Title => Id is null ? "Нове замовлення" : $"Замовлення {Id}";
+
+    // OnParametersSetAsync, а не OnInitializedAsync: спрацьовує і при зміні {Id} у маршруті
+    protected override async Task OnParametersSetAsync()
+    {
+        loadError = null;
+        saveError = null;
+        editContext = null;
+
+        if (Id is null)
+        {
+            model = new OrderModel();
+        }
+        else
+        {
+            var response = await Api.FindAsync(Id);
+            if (response.Value is not { } order)
+            {
+                loadError = response.Error;
+                return;
+            }
+
+            model = new OrderModel
+            {
+                CustomerId = order.CustomerId,
+                CreatedAt = order.CreatedAt,
+                Lines = order.Lines
+                    .Select(l => new OrderLineModel { ProductId = l.ProductId, Name = l.Name, Price = l.Price, Quantity = l.Quantity })
+                    .ToList()
+            };
+        }
+
+        editContext = new EditContext(model);
+        serverErrors = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += (_, e) => serverErrors.Clear(e.FieldIdentifier);
+        editContext.OnValidationRequested += (_, _) => serverErrors.Clear();
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        saveError = null;
+
+        var result = Id is null ? await Api.CreateAsync(model) : await Api.UpdateAsync(Id, model);
+        saving = false;
+
+        if (result.Ok)
+        {
+            Navigation.NavigateTo("orders");
+            return;
+        }
+
+        saveError = result.Message;
+        ShowServerErrors(result.Errors);
+    }
+
+    // Ключі сервера ("CustomerId", "Lines[0].Quantity") прив'язуються до відповідних полів форми
+    private void ShowServerErrors(Dictionary<string, string[]>? errors)
+    {
+        if (errors is null || editContext is null || serverErrors is null)
+            return;
+
+        foreach (var (key, messages) in errors)
+            serverErrors.Add(FieldFor(key), messages);
+
+        editContext.NotifyValidationStateChanged();
+    }
+
+    private FieldIdentifier FieldFor(string key)
+    {
+        if (key.StartsWith("Lines[", StringComparison.Ordinal))
+        {
+            int close = key.IndexOf(']');
+            if (close > 0 && int.TryParse(key.AsSpan(6, close - 6), out int index)
+                && index < model.Lines.Count && key.Length > close + 2)
+                return new FieldIdentifier(model.Lines[index], key[(close + 2)..]);
+        }
+
+        return new FieldIdentifier(model, key);
+    }
+}

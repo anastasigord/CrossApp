@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System;
 using System.IO;
 using System.Linq;
@@ -85,7 +86,7 @@ public class JsonOrderFileTests
     }
 
     [Fact] // сховище зберігає дані між екземплярами; каталог створюється автоматично
-    public void FileOrderStore_PersistsAcrossInstances()
+    public async Task FileOrderStore_PersistsAcrossInstances()
     {
         string dir = NewTempDir();
         try
@@ -93,10 +94,10 @@ public class JsonOrderFileTests
             string path = Path.Combine(dir, "nested", "orders.json");
             var order = TestData.Items()[0];
 
-            new FileOrderStore(path).Add(order);
+            await new FileOrderStore(path).AddAsync(order);
             var second = new FileOrderStore(path);
 
-            Assert.NotNull(second.GetById(order.Id));
+            Assert.NotNull(await second.GetByIdAsync(order.Id));
             Assert.False(File.Exists(path + ".tmp"));
         }
         finally { Cleanup(dir); }

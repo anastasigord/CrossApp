@@ -44,12 +44,12 @@ public static class SettingsCommands
 
             if (exportPath is not null)
             {
-                var orders = service.All();
+                var orders = await service.AllAsync();
                 JsonOrderFile.Save(exportPath, orders);
                 Console.WriteLine($"Експортовано замовлень: {orders.Count}");
             }
 
-            var inStore = service.All();
+            var inStore = await service.AllAsync();
             Console.WriteLine($"Замовлень у сховищі: {inStore.Count}");
             Console.WriteLine(JsonOrderFile.ToJson(inStore));
             return 0;

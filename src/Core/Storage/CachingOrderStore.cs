@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Core.Abstractions;
 using Core.Domain;
 
@@ -13,33 +15,33 @@ public sealed class CachingOrderStore(IOrderStore inner) : IOrderStore
     // Лічильник для демонстрації: скільки разів справді звертались до внутрішнього сховища
     public int InnerListCalls { get; private set; }
 
-    public IReadOnlyList<Order> List()
+    public async Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default)
     {
         if (_listCache is null)
         {
-            _listCache = _inner.List();
+            _listCache = await _inner.ListAsync(ct);
             InnerListCalls++;
         }
         return _listCache;
     }
 
-    public Order? GetById(string id) => _inner.GetById(id);
+    public Task<Order?> GetByIdAsync(string id, CancellationToken ct = default) => _inner.GetByIdAsync(id, ct);
 
-    public void Add(Order item)
+    public async Task AddAsync(Order item, CancellationToken ct = default)
     {
-        _inner.Add(item);
+        await _inner.AddAsync(item, ct);
         _listCache = null; // скидання кешу після зміни
     }
 
-    public void Update(Order item)
+    public async Task UpdateAsync(Order item, CancellationToken ct = default)
     {
-        _inner.Update(item);
+        await _inner.UpdateAsync(item, ct);
         _listCache = null;
     }
 
-    public bool Remove(string id)
+    public async Task<bool> RemoveAsync(string id, CancellationToken ct = default)
     {
-        bool removed = _inner.Remove(id);
+        bool removed = await _inner.RemoveAsync(id, ct);
         _listCache = null;
         return removed;
     }

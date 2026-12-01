@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Core.Abstractions;
 using Core.Domain;
 
@@ -17,17 +19,27 @@ public sealed class InMemoryOrderStore(IEnumerable<Order>? seed = null) : IOrder
     private readonly Dictionary<string, Order> _items =
         (seed ?? Enumerable.Empty<Order>()).ToDictionary(o => o.Id, StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyList<Order> List()
+    public Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default) => Task.FromResult(List());
+
+    private IReadOnlyList<Order> List()
     {
         lock (_gate) return _items.Values.ToList();   // копія: перебір поза lock безпечний
     }
 
-    public Order? GetById(string id)
+    public Task<Order?> GetByIdAsync(string id, CancellationToken ct = default) => Task.FromResult(GetById(id));
+
+    private Order? GetById(string id)
     {
         lock (_gate) return _items.GetValueOrDefault(id);
     }
 
-    public void Add(Order item)
+    public Task AddAsync(Order item, CancellationToken ct = default)
+    {
+        Add(item);
+        return Task.CompletedTask;
+    }
+
+    private void Add(Order item)
     {
         ArgumentNullException.ThrowIfNull(item);
         lock (_gate)
@@ -38,7 +50,13 @@ public sealed class InMemoryOrderStore(IEnumerable<Order>? seed = null) : IOrder
         }
     }
 
-    public void Update(Order item)
+    public Task UpdateAsync(Order item, CancellationToken ct = default)
+    {
+        Update(item);
+        return Task.CompletedTask;
+    }
+
+    private void Update(Order item)
     {
         ArgumentNullException.ThrowIfNull(item);
         lock (_gate)
@@ -49,7 +67,9 @@ public sealed class InMemoryOrderStore(IEnumerable<Order>? seed = null) : IOrder
         }
     }
 
-    public bool Remove(string id)
+    public Task<bool> RemoveAsync(string id, CancellationToken ct = default) => Task.FromResult(Remove(id));
+
+    private bool Remove(string id)
     {
         lock (_gate) return _items.Remove(id);
     }

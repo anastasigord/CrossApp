@@ -358,3 +358,39 @@ dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
 
 Скинути БД: `dotnet ef database drop --project src/Infrastructure --startup-project src/Api`,
 потім `database update`. Файли `*.db` не комітяться, каталог `Migrations` комітиться.
+
+## Лабораторна робота 12: Blazor-клієнт
+
+`src/Web` — Blazor Web App, режим **Interactive Server** (глобально): C#-код компонентів і `HttpClient`
+виконуються на сервері Web, браузер отримує зміни DOM через SignalR. Web не посилається на
+`Core`/`Infrastructure` і не знає рядка підключення — лише HTTP-контракт Api.
+
+Запуск (два термінали):
+```
+dotnet run --project src/Api --urls http://localhost:5080
+dotnet run --project src/Web --urls http://localhost:5090
+```
+Список замовлень: http://localhost:5090/orders
+
+| Проєкт | Ключ | Значення |
+|---|---|---|
+| Web | `Api:BaseUrl` | `http://localhost:5080` |
+| Api | `Cors:WebOrigin` | `http://localhost:5090` |
+
+CORS потрібен браузерним клієнтам (WebAssembly, JS) з іншим origin; у режимі Interactive Server
+запит до Api робить сервер, тому браузерна перевірка не застосовується.
+
+| Сторінка | Маршрут UI | Виклик Api | Коди |
+|---|---|---|---|
+| Список | `/orders` | `GET /api/orders` | 200, 400 |
+| Створення | `/orders/new` | `POST /api/orders` | 201, 400 |
+| Редагування | `/orders/{id}` | `GET`, `PUT /api/orders/{id}` | 200, 400, 404, 409 |
+| Дії в списку | `/orders` | `POST .../confirm`, `.../cancel`, `DELETE` | 200/204, 404, 409 |
+
+![Список замовлень](docs/orders-list.png)
+
+### Додаткове завдання ЛР 11: async-контракт
+
+`IOrderStore` повністю асинхронний (`ListAsync`, `GetByIdAsync`, `AddAsync`, `UpdateAsync`, `RemoveAsync`),
+`CancellationToken` передається від HTTP-запиту через маршрути до EF Core (`ToListAsync`, `SaveChangesAsync`).
+Асинхронними стали також `OrderService`, виклики в Cli та тести. Маршрути й JSON не змінилися.

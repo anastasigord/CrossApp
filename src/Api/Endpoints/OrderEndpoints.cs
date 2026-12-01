@@ -64,8 +64,9 @@ public static class OrderEndpoints
     }
 
     // GET /api/orders?page=1&pageSize=20&search=...&status=Draft
-    private static Results<Ok<PagedResponse<OrderResponse>>, ValidationProblem> GetList(
+    private static async Task<Results<Ok<PagedResponse<OrderResponse>>, ValidationProblem>> GetList(
         IOrderStore store,
+        CancellationToken ct,
         int page = 1,
         int pageSize = 20,
         string? search = null,
@@ -89,7 +90,7 @@ public static class OrderEndpoints
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
-        IEnumerable<Order> query = store.List();
+        IEnumerable<Order> query = await store.ListAsync(ct);
 
         if (statusFilter is { } s)
             query = query.Where(o => o.Status == s);
@@ -118,78 +119,78 @@ public static class OrderEndpoints
     }
 
     // GET /api/orders/{id}
-    private static Results<Ok<OrderResponse>, NotFound> GetById(string id, IOrderStore store) =>
-        store.GetById(id) is { } found
+    private static async Task<Results<Ok<OrderResponse>, NotFound>> GetById(string id, IOrderStore store, CancellationToken ct) =>
+        await store.GetByIdAsync(id, ct) is { } found
             ? TypedResults.Ok(found.ToResponse())
             : TypedResults.NotFound();
 
     // GET /api/orders/{id}/total (додатковий маршрут варіанту «Замовлення»)
-    private static Results<Ok<OrderTotalResponse>, NotFound> GetTotal(
-        string id, IOrderStore store, IConfiguration config) =>
-        store.GetById(id) is { } found
+    private static async Task<Results<Ok<OrderTotalResponse>, NotFound>> GetTotal(
+        string id, IOrderStore store, IConfiguration config, CancellationToken ct) =>
+        await store.GetByIdAsync(id, ct) is { } found
             ? TypedResults.Ok(new OrderTotalResponse(
                 found.Id, found.Lines.Count, found.Total, config["Orders:Currency"] ?? "UAH"))
             : TypedResults.NotFound();
 
     // POST /api/orders -> 201 Created + Location
-    private static Created<OrderResponse> Create(SaveOrderRequest request, IOrderStore store)
+    private static async Task<Created<OrderResponse>> Create(SaveOrderRequest request, IOrderStore store, CancellationToken ct)
     {
-        string id = NewId(store);
+        string id = await NewIdAsync(store, ct);
         var created = request.ToDomain(id);
-        store.Add(created);
+        await store.AddAsync(created, ct);
         return TypedResults.Created($"/api/orders/{created.Id}", created.ToResponse());
     }
 
     // PUT /api/orders/{id}: повна заміна стану. Get-only поля не мутуємо —
     // створюємо новий валідний Order з тим самим id. Ідемпотентний: повтор дає той самий стан.
-    private static Results<Ok<OrderResponse>, NotFound> Replace(
-        string id, SaveOrderRequest request, IOrderStore store)
+    private static async Task<Results<Ok<OrderResponse>, NotFound>> Replace(
+        string id, SaveOrderRequest request, IOrderStore store, CancellationToken ct)
     {
-        if (store.GetById(id) is not { } existing)
+        if (await store.GetByIdAsync(id, ct) is not { } existing)
             return TypedResults.NotFound();
 
         existing.EnsureEditable();   // підтверджене/скасоване -> DomainException -> 409
 
         var replacement = request.ToDomain(existing.Id);
-        store.Update(replacement);
+        await store.UpdateAsync(replacement, ct);
         return TypedResults.Ok(replacement.ToResponse());
     }
 
     // DELETE /api/orders/{id} -> 204 або 404
-    private static Results<NoContent, NotFound> Delete(string id, IOrderStore store) =>
-        store.Remove(id)
+    private static async Task<Results<NoContent, NotFound>> Delete(string id, IOrderStore store, CancellationToken ct) =>
+        await store.RemoveAsync(id, ct)
             ? TypedResults.NoContent()
             : TypedResults.NotFound();
 
     // POST /api/orders/{id}/confirm. Повторне підтвердження -> DomainException -> 409.
-    private static Results<Ok<OrderResponse>, NotFound> Confirm(string id, IOrderStore store) =>
-        ChangeStatus(id, store, o => o.Confirm());
+    private static Task<Results<Ok<OrderResponse>, NotFound>> Confirm(string id, IOrderStore store, CancellationToken ct) =>
+        ChangeStatus(id, store, o => o.Confirm(), ct);
 
     // POST /api/orders/{id}/cancel. Повторне скасування -> 409.
-    private static Results<Ok<OrderResponse>, NotFound> Cancel(string id, IOrderStore store) =>
-        ChangeStatus(id, store, o => o.Cancel());
+    private static Task<Results<Ok<OrderResponse>, NotFound>> Cancel(string id, IOrderStore store, CancellationToken ct) =>
+        ChangeStatus(id, store, o => o.Cancel(), ct);
 
     // Змінюємо копію, а не спільний екземпляр зі Singleton-сховища
-    private static Results<Ok<OrderResponse>, NotFound> ChangeStatus(
-        string id, IOrderStore store, Action<Order> change)
+    private static async Task<Results<Ok<OrderResponse>, NotFound>> ChangeStatus(
+        string id, IOrderStore store, Action<Order> change, CancellationToken ct)
     {
-        if (store.GetById(id) is not { } existing)
+        if (await store.GetByIdAsync(id, ct) is not { } existing)
             return TypedResults.NotFound();
 
         var copy = existing.Clone();
         change(copy);
-        store.Update(copy);
+        await store.UpdateAsync(copy, ct);
         return TypedResults.Ok(copy.ToResponse());
     }
 
     // Короткий id з 8 hex-символів, як у методичці (наприклад, 8f1c0e2a)
-    private static string NewId(IOrderStore store)
+    private static async Task<string> NewIdAsync(IOrderStore store, CancellationToken ct)
     {
         string id;
         do
         {
             id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
-        } while (store.GetById(id) is not null);
+        } while (await store.GetByIdAsync(id, ct) is not null);
         return id;
     }
 }
