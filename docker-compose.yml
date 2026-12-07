@@ -1,0 +1,31 @@
+services:
+  api:
+    image: crossapp-api:latest   # фіксована назва образу (для docker images і docker tag)
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${API_PORT:-8080}:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__AppDb=Data Source=/app/data/app.db
+      - Cors__WebOrigin=http://localhost:${WEB_PORT:-8090}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    # healthcheck не задано: в образі aspnet немає curl/wget; стан перевіряється GET /health з хоста
+
+  web:
+    image: crossapp-web:latest
+    build:
+      context: .
+      dockerfile: src/Web/Dockerfile
+    ports:
+      - "${WEB_PORT:-8090}:8080"
+    environment:
+      # між контейнерами хост Api — ім'я сервісу, а не localhost
+      - Api__BaseUrl=http://api:8080
+    depends_on:
+      - api
+    restart: unless-stopped

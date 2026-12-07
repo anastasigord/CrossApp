@@ -6,6 +6,8 @@ using Api.Validation;
 using CrossApp.Contracts;
 using FluentValidation;
 using Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -46,11 +48,12 @@ builder.Services.AddOrderPersistence(
     builder.Configuration.GetConnectionString("AppDb"),
     builder.Environment.ContentRootPath);
 
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
-// У Development схема оновлюється при старті; інакше — командою dotnet ef database update
-if (app.Environment.IsDevelopment())
-    app.Services.MigrateDatabase();
+// Міграції застосовуються при старті (ЛР 14, спосіб «а»): достатньо для одного екземпляра з SQLite
+app.Services.MigrateDatabase();
 
 app.UseExceptionHandler();   // виняток -> ProblemDetails без stack trace
 app.UseStatusCodePages();    // порожні 404/405/415 -> теж ProblemDetails
@@ -63,8 +66,11 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();      // /scalar/v1
 }
 
-app.MapGet("/health", () => TypedResults.Ok(new { status = "ok" }))
-    .WithTags("Health");
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = (context, report) => context.Response.WriteAsJsonAsync(
+        new { status = report.Status == HealthStatus.Healthy ? "ok" : "unhealthy" })
+});
 
 app.MapOrders();
 
