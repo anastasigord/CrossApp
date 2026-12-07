@@ -1,9 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using Cli;
 using Cli.Sinks;
 using Core;
@@ -22,7 +17,7 @@ var positional = new List<string>();
 for (int i = 0; i < args.Length; i++)
 {
     if (valueFlags.Contains(args[i])) { i++; continue; }
-    if (args[i].StartsWith("--")) continue;
+    if (args[i].StartsWith("--", StringComparison.Ordinal)) continue;
     positional.Add(args[i]);
 }
 string command = positional.FirstOrDefault() ?? "report-top";
@@ -246,7 +241,7 @@ return 0;
 static string? OptionValue(string[] a, string name)
 {
     int idx = Array.IndexOf(a, name);
-    return idx >= 0 && idx + 1 < a.Length && !a[idx + 1].StartsWith("--") ? a[idx + 1] : null;
+    return idx >= 0 && idx + 1 < a.Length && !a[idx + 1].StartsWith("--", StringComparison.Ordinal) ? a[idx + 1] : null;
 }
 
 static void PrintFound(string title, IReadOnlyList<Order> found)

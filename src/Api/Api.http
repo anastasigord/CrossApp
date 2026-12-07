@@ -8,14 +8,14 @@
 GET {{Api_HostAddress}}/health
 
 ### 1. Список (пагінація, пошук, фільтр за статусом)
-GET {{Api_HostAddress}}/api/orders?page=1&pageSize=5
+GET {{Api_HostAddress}}/api/v1/orders?page=1&pageSize=5
 
 ###
-GET {{Api_HostAddress}}/api/orders?search=роутер&status=Draft
+GET {{Api_HostAddress}}/api/v1/orders?search=роутер&status=Draft
 
 ### 2. CREATE: POST -> 201 Created + Location
 # @name createOrder
-POST {{Api_HostAddress}}/api/orders
+POST {{Api_HostAddress}}/api/v1/orders
 Content-Type: application/json
 
 {
@@ -31,13 +31,13 @@ Content-Type: application/json
 @orderId = {{createOrder.response.body.$.id}}
 
 ### 3. READ: GET за id -> 200
-GET {{Api_HostAddress}}/api/orders/{{orderId}}
+GET {{Api_HostAddress}}/api/v1/orders/{{orderId}}
 
 ### 4. Сума замовлення (додатковий маршрут варіанту)
-GET {{Api_HostAddress}}/api/orders/{{orderId}}/total
+GET {{Api_HostAddress}}/api/v1/orders/{{orderId}}/total
 
 ### 5. UPDATE: PUT з правильними даними -> 200
-PUT {{Api_HostAddress}}/api/orders/{{orderId}}
+PUT {{Api_HostAddress}}/api/v1/orders/{{orderId}}
 Content-Type: application/json
 
 {
@@ -48,7 +48,7 @@ Content-Type: application/json
 }
 
 ### 6. PUT з порожніми полями -> 400 ValidationProblem
-PUT {{Api_HostAddress}}/api/orders/{{orderId}}
+PUT {{Api_HostAddress}}/api/v1/orders/{{orderId}}
 Content-Type: application/json
 
 {
@@ -59,29 +59,29 @@ Content-Type: application/json
 }
 
 ### 7. POST без рядків -> 400 (lines не може бути порожнім)
-POST {{Api_HostAddress}}/api/orders
+POST {{Api_HostAddress}}/api/v1/orders
 Content-Type: application/json
 
 { "customerId": "C-001", "lines": [] }
 
 ### 8. "quantity":"abc" -> 400, а не 500
-POST {{Api_HostAddress}}/api/orders
+POST {{Api_HostAddress}}/api/v1/orders
 Content-Type: application/json
 
 { "customerId": "C-001", "lines": [ { "productId": "P-1", "name": "X", "price": 1, "quantity": "abc" } ] }
 
 ### 9. Порожнє тіло -> 400
-POST {{Api_HostAddress}}/api/orders
+POST {{Api_HostAddress}}/api/v1/orders
 Content-Type: application/json
 
 ### 10. Підтвердити -> 200
-POST {{Api_HostAddress}}/api/orders/{{orderId}}/confirm
+POST {{Api_HostAddress}}/api/v1/orders/{{orderId}}/confirm
 
 ### 11. Підтвердити повторно -> 409 Conflict (DomainException)
-POST {{Api_HostAddress}}/api/orders/{{orderId}}/confirm
+POST {{Api_HostAddress}}/api/v1/orders/{{orderId}}/confirm
 
 ### 12. DELETE -> 204 No Content
-DELETE {{Api_HostAddress}}/api/orders/{{orderId}}
+DELETE {{Api_HostAddress}}/api/v1/orders/{{orderId}}
 
 ### 13. GET після DELETE -> 404 Not Found
-GET {{Api_HostAddress}}/api/orders/{{orderId}}
+GET {{Api_HostAddress}}/api/v1/orders/{{orderId}}

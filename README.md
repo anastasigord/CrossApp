@@ -2,6 +2,41 @@
 
 Наскрізний проєкт з крос-платформного програмування.
 
+## Архітектура
+
+```
+Core            нічого з наших проєктів не використовує (домен, інтерфейси, DomainException)
+Infrastructure  -> Core                 (EF Core, SQLite, міграції, EfOrderStore)
+Api             -> Core, Infrastructure, Contracts (Minimal API, DTO, мапінг, помилки, DI)
+Cli             -> Core
+Contracts       спільні DTO HTTP-контракту (без залежностей)
+Web             -> Contracts + HTTP-контракт Api
+Core.Tests      -> Core
+Api.Tests       -> Api
+```
+
+Залежності спрямовані всередину. Інверсія залежностей: `IOrderStore` оголошено в `Core`,
+реалізацію `EfOrderStore` — в `Infrastructure`, а `Api` зв'язує їх у DI.
+
+Помилки Api — завжди `ProblemDetails` (RFC 9457): 400 (з `errors`), 404, 409 (`DomainException`),
+500 без stack trace. JSON — camelCase.
+
+Стиль: `.editorconfig` + `Directory.Build.props`.
+```
+dotnet format CrossApp.slnx --verify-no-changes
+dotnet build CrossApp.slnx -warnaserror
+dotnet test CrossApp.slnx
+```
+
+### Версіонування API (ЛР 13, додаткове 3)
+
+Усі маршрути мають префікс версії: `/api/v1/orders`. Що буде з v1 після змін контракту:
+- сумісні зміни (нове необов'язкове поле, новий маршрут) додаються у v1 без зміни префікса;
+- несумісні (перейменування чи видалення поля, зміна типу, інші коди відповідей) — лише в новій групі `/api/v2/...`;
+- `/api/v1` працює без змін, доки ним користується хоч один клієнт (Web, Cli, сторонні); після переходу всіх
+  клієнтів на v2 його позначають застарілим у README/OpenAPI і видаляють в окремому релізі.
+`/health` і `/openapi/v1.json` версійного префікса не мають: це службові маршрути.
+
 ## Предметна область
 
 Замовлення.
@@ -18,29 +53,6 @@
 Порівняння розмірів self-contained публікації:
 win-x64: 76,66 MB
 linux-x64: 78,79 MB
-
-## Структура solution
-
-```
-CrossApp/
-├── CrossApp.slnx
-├── README.md
-├── .gitignore
-└── src/
-    ├── Core/
-    │   ├── Core.csproj
-    │   └── EnvironmentInfo.cs
-    └── Cli/
-        ├── Cli.csproj      (ProjectReference на Core)
-        └── Program.cs
-```
-
-Залежність одностороння: Cli → Core.
-
-Домовленість про каталоги в Core на семестр:
-- `Core/Dto/` — record-типи формату даних (тиждень 3)
-- `Core/Domain/` — сутності з поведінкою та інваріантами (тиждень 4)
-- `Core/Storage/` — реалізації сховищ (тиждень 5)
 
 ## Команди
 
@@ -282,14 +294,14 @@ dotnet run --project src/Api --urls http://localhost:5080
 
 | Метод | Шлях | Тіло | Коди відповідей |
 |---|---|---|---|
-| GET | `/api/orders?page=1&pageSize=20&search=&status=` | — | 200 `{items,total,page,pageSize}`, 400 |
-| GET | `/api/orders/{id}` | — | 200, 404 |
-| GET | `/api/orders/{id}/total` | — | 200, 404 |
-| POST | `/api/orders` | `SaveOrderRequest` | 201 + Location, 400 |
-| PUT | `/api/orders/{id}` | `SaveOrderRequest` | 200, 400, 404, 409 (не чернетка) |
-| DELETE | `/api/orders/{id}` | — | 204, 404 |
-| POST | `/api/orders/{id}/confirm` | — | 200, 404, 409 |
-| POST | `/api/orders/{id}/cancel` | — | 200, 404, 409 |
+| GET | `/api/v1/orders?page=1&pageSize=20&search=&status=` | — | 200 `{items,total,page,pageSize}`, 400 |
+| GET | `/api/v1/orders/{id}` | — | 200, 404 |
+| GET | `/api/v1/orders/{id}/total` | — | 200, 404 |
+| POST | `/api/v1/orders` | `SaveOrderRequest` | 201 + Location, 400 |
+| PUT | `/api/v1/orders/{id}` | `SaveOrderRequest` | 200, 400, 404, 409 (не чернетка) |
+| DELETE | `/api/v1/orders/{id}` | — | 204, 404 |
+| POST | `/api/v1/orders/{id}/confirm` | — | 200, 404, 409 |
+| POST | `/api/v1/orders/{id}/cancel` | — | 200, 404, 409 |
 | GET | `/health` | — | 200 |
 
 `SaveOrderRequest`: `{ "customerId": "C-001", "createdAt": "2026-11-20T10:00:00+02:00", "lines": [ { "productId", "name", "price", "quantity" } ] }`
@@ -298,31 +310,31 @@ dotnet run --project src/Api --urls http://localhost:5080
 ### Приклади curl (macOS / Linux)
 
 ```bash
-# створити -> 201 Created, Location: /api/orders/<id>
-curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/json" \
+# створити -> 201 Created, Location: /api/v1/orders/<id>
+curl -i -X POST http://localhost:5080/api/v1/orders -H "Content-Type: application/json" \
   -d '{"customerId":"C-001","lines":[{"productId":"P-101","name":"Ноутбук Lenovo IdeaPad","price":18500,"quantity":1}]}'
 
 # прочитати / сума
-curl -i http://localhost:5080/api/orders/<id>
-curl -i http://localhost:5080/api/orders/<id>/total
+curl -i http://localhost:5080/api/v1/orders/<id>
+curl -i http://localhost:5080/api/v1/orders/<id>/total
 
 # замінити -> 200
-curl -i -X PUT http://localhost:5080/api/orders/<id> -H "Content-Type: application/json" \
+curl -i -X PUT http://localhost:5080/api/v1/orders/<id> -H "Content-Type: application/json" \
   -d '{"customerId":"C-002","lines":[{"productId":"P-104","name":"USB-C хаб","price":320,"quantity":3}]}'
 
 # невалідні дані -> 400 ValidationProblem
-curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/json" \
+curl -i -X POST http://localhost:5080/api/v1/orders -H "Content-Type: application/json" \
   -d '{"customerId":"","lines":[{"productId":"","name":"","price":-5,"quantity":0}]}'
 
 # підтвердити двічі -> 200, потім 409 Conflict
-curl -i -X POST http://localhost:5080/api/orders/<id>/confirm
+curl -i -X POST http://localhost:5080/api/v1/orders/<id>/confirm
 
 # видалити -> 204, потім GET -> 404
-curl -i -X DELETE http://localhost:5080/api/orders/<id>
-curl -i http://localhost:5080/api/orders/<id>
+curl -i -X DELETE http://localhost:5080/api/v1/orders/<id>
+curl -i http://localhost:5080/api/v1/orders/<id>
 
 # пагінація і пошук (кирилицю кодуємо через -G --data-urlencode)
-curl -G http://localhost:5080/api/orders --data-urlencode "search=роутер" --data-urlencode "pageSize=5"
+curl -G http://localhost:5080/api/v1/orders --data-urlencode "search=роутер" --data-urlencode "pageSize=5"
 ```
 
 ### Помилки
@@ -382,9 +394,9 @@ CORS потрібен браузерним клієнтам (WebAssembly, JS) з
 
 | Сторінка | Маршрут UI | Виклик Api | Коди |
 |---|---|---|---|
-| Список | `/orders` | `GET /api/orders` | 200, 400 |
-| Створення | `/orders/new` | `POST /api/orders` | 201, 400 |
-| Редагування | `/orders/{id}` | `GET`, `PUT /api/orders/{id}` | 200, 400, 404, 409 |
+| Список | `/orders` | `GET /api/v1/orders` | 200, 400 |
+| Створення | `/orders/new` | `POST /api/v1/orders` | 201, 400 |
+| Редагування | `/orders/{id}` | `GET`, `PUT /api/v1/orders/{id}` | 200, 400, 404, 409 |
 | Дії в списку | `/orders` | `POST .../confirm`, `.../cancel`, `DELETE` | 200/204, 404, 409 |
 
 ![Список замовлень](docs/orders-list.png)
@@ -398,7 +410,7 @@ CORS потрібен браузерним клієнтам (WebAssembly, JS) з
 ### Додаткові завдання ЛР 12
 
 1. Видалення з підтвердженням і оновленням списку без перезавантаження сторінки (`Orders.razor`).
-2. Пошук і сортування на боці Api: `GET /api/orders?search=&status=&sort=createdAt|total|customer&dir=asc|desc`
+2. Пошук і сортування на боці Api: `GET /api/v1/orders?search=&status=&sort=createdAt|total|customer&dir=asc|desc`
    (невідоме значення — 400).
 3. Спільний проєкт `src/Contracts` з DTO для Api та Web. Плюси: один опис контракту, невідповідність полів
    видно під час компіляції. Мінуси: клієнт і сервер зв'язані спільною збіркою та версіюються разом;

@@ -1,7 +1,5 @@
-using System;
 using Core.Domain;
 using Core.Dto;
-using Xunit;
 
 namespace Core.Tests;
 

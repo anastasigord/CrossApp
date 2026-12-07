@@ -1,4 +1,3 @@
-using System;
 using Core.Dto;
 
 namespace Core.Domain;

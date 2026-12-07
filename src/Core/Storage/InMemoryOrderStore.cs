@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Core.Abstractions;
 using Core.Domain;
 
@@ -19,9 +14,10 @@ public sealed class InMemoryOrderStore(IEnumerable<Order>? seed = null) : IOrder
     private readonly Dictionary<string, Order> _items =
         (seed ?? Enumerable.Empty<Order>()).ToDictionary(o => o.Id, StringComparer.OrdinalIgnoreCase);
 
-    public Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default) => Task.FromResult(List());
+    public Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Order>>(List());
 
-    private IReadOnlyList<Order> List()
+    private List<Order> List()
     {
         lock (_gate) return _items.Values.ToList();   // копія: перебір поза lock безпечний
     }

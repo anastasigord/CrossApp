@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace Core.Dto;
 
 // Формат файлу / імпорту. CreatedAt додано в ЛР 10 як необов'язкове поле:

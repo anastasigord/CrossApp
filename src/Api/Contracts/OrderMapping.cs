@@ -1,5 +1,5 @@
 using Core.Domain;
-using Shared.Contracts;
+using CrossApp.Contracts;
 
 namespace Api.Contracts;
 
