@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 *.db
 *.db-shm
 *.db-wal
+
+# Docker (ЛР 14)
+data/*.db*
+.env

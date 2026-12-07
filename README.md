@@ -417,3 +417,46 @@ CORS потрібен браузерним клієнтам (WebAssembly, JS) з
    не-.NET клієнтам вона не допомагає. Web, як і раніше, не посилається на Core та Infrastructure.
 4. Скасування запитів: сторінки тримають `CancellationTokenSource` і скасовують попередній запит
    при новому пошуку або переході (`IDisposable`).
+
+## Запуск у Docker (ЛР 14)
+
+```
+docker compose up --build        # запуск (з -d — у фоні)
+docker compose ps                # стан
+docker compose logs -f api       # логи
+docker compose down              # зупинка (дані в ./data лишаються)
+docker compose down -v           # зупинка з видаленням named volumes
+```
+
+- Api: http://localhost:8080/health, http://localhost:8080/api/v1/orders (Scalar у Production вимкнений)
+- Web: http://localhost:8090/orders (у контейнері звертається до `http://api:8080`)
+- Дані: bind mount `./data:/app/data`, файл `./data/app.db` на хості.
+- Порт зайнятий: змініть `API_PORT` / `WEB_PORT` у файлі `.env` (приклад — `.env.example`), код не змінюється.
+- Web, запущений локально, може працювати з контейнерним Api: `$env:Api__BaseUrl="http://localhost:8080"`.
+- Міграції застосовуються при старті Api (`Database.Migrate()`), бо в runtime-образі немає SDK та `dotnet ef`.
+- Паролів і секретів у compose немає: SQLite не потребує облікових даних.
+
+### Багатоплатформна збірка (ЛР 14, додаткове 2)
+
+Один тег образу може містити варіанти для кількох архітектур: Docker сам підтягне потрібний
+(`linux/amd64` — звичайні ПК і сервери, `linux/arm64` — Apple Silicon, Raspberry Pi, ARM-сервери AWS Graviton).
+```
+docker buildx create --name crossapp --use
+docker buildx build --platform linux/amd64,linux/arm64 -t crossapp-api:multi .
+docker buildx imagetools inspect ghcr.io/<github-user>/crossapp-api:latest   # перелік платформ у маніфесті
+```
+Багатоплатформний результат зберігається лише в реєстрі (`--push`), локально `--load` приймає одну платформу.
+
+### Публікація образу в GitHub Container Registry (ЛР 14, додаткове 4)
+
+Вручну, як підготовка до CI (ЛР 16). Потрібен Personal Access Token з правом `write:packages`
+(токен не комітиться і не вписується в compose).
+```
+echo <TOKEN> | docker login ghcr.io -u <github-user> --password-stdin
+docker tag crossapp-api:latest ghcr.io/<github-user>/crossapp-api:lab14
+docker push ghcr.io/<github-user>/crossapp-api:lab14
+# або одразу дві платформи:
+docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/<github-user>/crossapp-api:lab14 --push .
+```
+Запуск без збирання на іншій машині: `docker run -p 8080:8080 -v ./data:/app/data ghcr.io/<github-user>/crossapp-api:lab14`.
+У CI ці ж кроки виконає workflow з `GITHUB_TOKEN` замість особистого токена.

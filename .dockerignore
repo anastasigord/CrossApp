@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.git/
+.vs/
+.vscode/
+publish/
+data/
+src/Api/data/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.env
+Dockerfile
+docker-compose.yml
