@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using Core;
 using Core.Domain;
 using Core.Reports;
@@ -10,10 +7,10 @@ namespace Cli;
 
 public static class ReportCommands
 {
-        public const string Names =
-        "report-top | report-low | report-groups | report-sum | demo-deferred | " +
-        "report-join | report-customers | report-empty | benchmark | events | import | config | " +
-        "--import <файл> | --export <файл>";
+    public const string Names =
+    "report-top | report-low | report-groups | report-sum | demo-deferred | " +
+    "report-join | report-customers | report-empty | benchmark | events | import | config | " +
+    "--import <файл> | --export <файл>";
 
     public static int Run(string command, IReadOnlyList<Order> items)
     {
@@ -33,12 +30,12 @@ public static class ReportCommands
                 break;
 
             case "report-sum":
-            {
-                var t = ReportService.Totals(items);
-                Console.WriteLine(
-                    $" позицій {t.Items}, всього {t.Total:F2}, середнє {t.Average:F2}, макс {t.Max:F2}");
-                break;
-            }
+                {
+                    var t = ReportService.Totals(items);
+                    Console.WriteLine(
+                        $" позицій {t.Items}, всього {t.Total:F2}, середнє {t.Average:F2}, макс {t.Max:F2}");
+                    break;
+                }
 
             case "demo-deferred":
                 DeferredDemo(items);

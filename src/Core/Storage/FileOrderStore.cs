@@ -1,9 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Core.Abstractions;
 using Core.Domain;
 
@@ -30,9 +24,10 @@ public sealed class FileOrderStore(string path) : IOrderStore
 
     private void Flush() => JsonOrderFile.Save(_path, _cache.Values);
 
-    public Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default) => Task.FromResult(List());
+    public Task<IReadOnlyList<Order>> ListAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Order>>(List());
 
-    private IReadOnlyList<Order> List()
+    private List<Order> List()
     {
         lock (_gate)
         {

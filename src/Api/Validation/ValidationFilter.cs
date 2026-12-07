@@ -13,7 +13,7 @@ public sealed class ValidationFilter<T>(IValidator<T> validator) : IEndpointFilt
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["body"] = ["Тіло запиту обов'язкове."]
-            });
+            }, title: ValidationFilterExtensions.Title);
 
         var result = await validator.ValidateAsync(request, context.HttpContext.RequestAborted);
         if (result.IsValid)
@@ -23,12 +23,14 @@ public sealed class ValidationFilter<T>(IValidator<T> validator) : IEndpointFilt
             .GroupBy(e => e.PropertyName)
             .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).Distinct().ToArray());
 
-        return TypedResults.ValidationProblem(errors);
+        return TypedResults.ValidationProblem(errors, title: ValidationFilterExtensions.Title);
     }
 }
 
 public static class ValidationFilterExtensions
 {
+    public const string Title = "Дані не пройшли перевірку.";
+
     // Підключає фільтр і додає відповідь 400 у документ OpenAPI
     public static RouteHandlerBuilder WithValidation<T>(this RouteHandlerBuilder builder) where T : class =>
         builder

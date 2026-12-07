@@ -9,10 +9,10 @@ namespace Api.Errors;
 //  BadHttpRequestException  -> 400/415 (тіло не розібралося: кривий JSON, "quantity":"abc", порожнє тіло)
 //  усе інше                 -> не обробляємо тут; UseExceptionHandler поверне 500 ProblemDetails
 //                              без stack trace, шляхів і слова Exception.
-public sealed class ApiExceptionHandler(IProblemDetailsService problemDetails, ILogger<ApiExceptionHandler> logger)
+public sealed partial class ApiExceptionHandler(IProblemDetailsService problemDetails, ILogger<ApiExceptionHandler> logger)
     : IExceptionHandler
 {
-    public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken ct)
+    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         ProblemDetails? problem = exception switch
         {
@@ -40,14 +40,16 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetails, I
         if (problem is null)
             return false;   // невідомий виняток: стандартна відповідь 500
 
-        logger.LogInformation("{Status} для {Method} {Path}: {Message}",
-            problem.Status, http.Request.Method, http.Request.Path, exception.Message);
+        LogRejected(logger, problem.Status, httpContext.Request.Method, httpContext.Request.Path, exception.Message);
 
-        http.Response.StatusCode = problem.Status!.Value;
+        httpContext.Response.StatusCode = problem.Status!.Value;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
-            HttpContext = http,
+            HttpContext = httpContext,
             ProblemDetails = problem
         });
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Status} для {Method} {Path}: {Reason}")]
+    private static partial void LogRejected(ILogger logger, int? status, string method, PathString path, string reason);
 }

@@ -1,8 +1,9 @@
 using System.Text.Encodings.Web;
-using Shared.Contracts;
+using System.Text.Json;
 using Api.Endpoints;
 using Api.Errors;
 using Api.Validation;
+using CrossApp.Contracts;
 using FluentValidation;
 using Infrastructure;
 using Scalar.AspNetCore;
@@ -27,7 +28,10 @@ builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 // Кирилиця у відповідях без \uXXXX (як у файлах ЛР 9)
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+});
 
 // ---------- Валідація (FluentValidation): валідатор без стану -> Singleton ----------
 builder.Services.AddSingleton<IValidator<SaveOrderRequest>, SaveOrderRequestValidator>();

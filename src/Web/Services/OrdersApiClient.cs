@@ -1,7 +1,6 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
-using Shared.Contracts;
+using CrossApp.Contracts;
 using Web.Contracts;
 
 namespace Web.Services;
@@ -15,7 +14,7 @@ public sealed class OrdersApiClient(HttpClient http)
         int page, int pageSize, string? search, string? status, string sort, string dir,
         CancellationToken ct = default)
     {
-        var url = $"api/orders?page={page}&pageSize={pageSize}&sort={sort}&dir={dir}";
+        var url = $"api/v1/orders?page={page}&pageSize={pageSize}&sort={sort}&dir={dir}";
         if (!string.IsNullOrWhiteSpace(search))
             url += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrWhiteSpace(status))
@@ -24,22 +23,22 @@ public sealed class OrdersApiClient(HttpClient http)
     }
 
     public Task<ApiResponse<OrderResponse>> FindAsync(string id, CancellationToken ct = default) =>
-        GetAsync<OrderResponse>($"api/orders/{Uri.EscapeDataString(id)}", ct);
+        GetAsync<OrderResponse>($"api/v1/orders/{Uri.EscapeDataString(id)}", ct);
 
     public Task<ApiResult> CreateAsync(OrderModel model, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "api/orders", model, ct);
+        SendAsync(HttpMethod.Post, "api/v1/orders", model, ct);
 
     public Task<ApiResult> UpdateAsync(string id, OrderModel model, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Put, $"api/orders/{Uri.EscapeDataString(id)}", model, ct);
+        SendAsync(HttpMethod.Put, $"api/v1/orders/{Uri.EscapeDataString(id)}", model, ct);
 
     public Task<ApiResult> ConfirmAsync(string id, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, $"api/orders/{Uri.EscapeDataString(id)}/confirm", null, ct);
+        SendAsync(HttpMethod.Post, $"api/v1/orders/{Uri.EscapeDataString(id)}/confirm", null, ct);
 
     public Task<ApiResult> CancelAsync(string id, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, $"api/orders/{Uri.EscapeDataString(id)}/cancel", null, ct);
+        SendAsync(HttpMethod.Post, $"api/v1/orders/{Uri.EscapeDataString(id)}/cancel", null, ct);
 
     public Task<ApiResult> DeleteAsync(string id, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Delete, $"api/orders/{Uri.EscapeDataString(id)}", null, ct);
+        SendAsync(HttpMethod.Delete, $"api/v1/orders/{Uri.EscapeDataString(id)}", null, ct);
 
     private async Task<ApiResponse<T>> GetAsync<T>(string url, CancellationToken ct) where T : class
     {
@@ -76,7 +75,7 @@ public sealed class OrdersApiClient(HttpClient http)
             return response.StatusCode switch
             {
                 HttpStatusCode.NotFound =>
-                    new(false, "Замовлення не знайдено — можливо, його вже видалили."),
+                    new(false, problem?.Detail ?? "Замовлення не знайдено — можливо, його вже видалили."),
                 HttpStatusCode.BadRequest =>
                     new(false, problem?.Title ?? "Дані не пройшли перевірку.", problem?.Errors),
                 HttpStatusCode.Conflict =>

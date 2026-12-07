@@ -1,0 +1,41 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{json,yml,yaml,csproj,props,slnx}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.sh]
+end_of_line = lf
+
+[*.cs]
+csharp_new_line_before_open_brace = all
+csharp_style_namespace_declarations = file_scoped:suggestion
+dotnet_sort_system_directives_first = true
+dotnet_diagnostic.CA1001.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning
+
+# Консольний вивід і повідомлення для користувача — навмисно в поточній культурі
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1304.severity = none
+dotnet_diagnostic.CA1311.severity = none
+# progress — необов'язковий параметр після ct; порядок збережено, щоб не ламати виклики з ЛР 8
+dotnet_diagnostic.CA1068.severity = none
+
+[src/Infrastructure/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+
+[tests/**/*.cs]
+# Назви тестів у стилі Method_Scenario_Result
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1861.severity = none

@@ -1,14 +1,14 @@
 using System.Security.Cryptography;
 using Api.Contracts;
-using Shared.Contracts;
 using Api.Validation;
 using Core.Abstractions;
 using Core.Domain;
+using CrossApp.Contracts;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Api.Endpoints;
 
-// Маршрути /api/orders. Сховище приходить параметром делегата з DI (IOrderStore),
+// Маршрути /api/v1/orders. Сховище приходить параметром делегата з DI (IOrderStore),
 // а не через статичне поле. Доменна сутність Order назовні не віддається — лише OrderResponse.
 public static class OrderEndpoints
 {
@@ -16,17 +16,21 @@ public static class OrderEndpoints
 
     public static IEndpointRouteBuilder MapOrders(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/orders").WithTags("Orders");
+        // ЛР 13, додаткове 3: версія контракту в маршруті. Несумісні зміни підуть у /api/v2,
+        // а /api/v1 лишається незмінним, доки ним користуються клієнти (див. README).
+        var group = app.MapGroup("/api/v1/orders").WithTags("Orders");
 
         group.MapGet("/", GetList)
             .WithName("ListOrders")
             .WithSummary("Список замовлень (пагінація, пошук, фільтр, сортування)");
 
         group.MapGet("/{id}", GetById)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetOrder")
             .WithSummary("Замовлення за id");
 
         group.MapGet("/{id}/total", GetTotal)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetOrderTotal")
             .WithSummary("Сума замовлення");
 
@@ -38,10 +42,12 @@ public static class OrderEndpoints
         group.MapPut("/{id}", Replace)
             .WithValidation<SaveOrderRequest>()
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("ReplaceOrder")
             .WithSummary("Повністю замінити замовлення-чернетку");
 
         group.MapDelete("/{id}", Delete)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("DeleteOrder")
             .WithSummary("Видалити замовлення")
             // .WithOpenApi() у .NET 10 застарілий (ASPDEPR002) — опис операції через трансформер
@@ -53,18 +59,20 @@ public static class OrderEndpoints
 
         group.MapPost("/{id}/confirm", Confirm)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("ConfirmOrder")
             .WithSummary("Підтвердити замовлення");
 
         group.MapPost("/{id}/cancel", Cancel)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("CancelOrder")
             .WithSummary("Скасувати замовлення");
 
         return app;
     }
 
-    // GET /api/orders?page=1&pageSize=20&search=...&status=Draft
+    // GET /api/v1/orders?page=1&pageSize=20&search=...&status=Draft
     private static async Task<Results<Ok<PagedResponse<OrderResponse>>, ValidationProblem>> GetList(
         IOrderStore store,
         CancellationToken ct,
@@ -106,7 +114,7 @@ public static class OrderEndpoints
             errors["dir"] = ["Допустимі значення: asc, desc."];
 
         if (errors.Count > 0)
-            return TypedResults.ValidationProblem(errors);
+            return TypedResults.ValidationProblem(errors, title: ValidationFilterExtensions.Title);
 
         IEnumerable<Order> query = await store.ListAsync(ct);
 
@@ -136,36 +144,36 @@ public static class OrderEndpoints
         return TypedResults.Ok(new PagedResponse<OrderResponse>(items, filtered.Count, page, pageSize));
     }
 
-    // GET /api/orders/{id}
-    private static async Task<Results<Ok<OrderResponse>, NotFound>> GetById(string id, IOrderStore store, CancellationToken ct) =>
+    // GET /api/v1/orders/{id}
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> GetById(string id, IOrderStore store, CancellationToken ct) =>
         await store.GetByIdAsync(id, ct) is { } found
             ? TypedResults.Ok(found.ToResponse())
-            : TypedResults.NotFound();
+            : OrderNotFound(id);
 
-    // GET /api/orders/{id}/total (додатковий маршрут варіанту «Замовлення»)
-    private static async Task<Results<Ok<OrderTotalResponse>, NotFound>> GetTotal(
+    // GET /api/v1/orders/{id}/total (додатковий маршрут варіанту «Замовлення»)
+    private static async Task<Results<Ok<OrderTotalResponse>, ProblemHttpResult>> GetTotal(
         string id, IOrderStore store, IConfiguration config, CancellationToken ct) =>
         await store.GetByIdAsync(id, ct) is { } found
             ? TypedResults.Ok(new OrderTotalResponse(
                 found.Id, found.Lines.Count, found.Total, config["Orders:Currency"] ?? "UAH"))
-            : TypedResults.NotFound();
+            : OrderNotFound(id);
 
-    // POST /api/orders -> 201 Created + Location
+    // POST /api/v1/orders -> 201 Created + Location
     private static async Task<Created<OrderResponse>> Create(SaveOrderRequest request, IOrderStore store, CancellationToken ct)
     {
         string id = await NewIdAsync(store, ct);
         var created = request.ToDomain(id);
         await store.AddAsync(created, ct);
-        return TypedResults.Created($"/api/orders/{created.Id}", created.ToResponse());
+        return TypedResults.Created($"/api/v1/orders/{created.Id}", created.ToResponse());
     }
 
-    // PUT /api/orders/{id}: повна заміна стану. Get-only поля не мутуємо —
+    // PUT /api/v1/orders/{id}: повна заміна стану. Get-only поля не мутуємо —
     // створюємо новий валідний Order з тим самим id. Ідемпотентний: повтор дає той самий стан.
-    private static async Task<Results<Ok<OrderResponse>, NotFound>> Replace(
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> Replace(
         string id, SaveOrderRequest request, IOrderStore store, CancellationToken ct)
     {
         if (await store.GetByIdAsync(id, ct) is not { } existing)
-            return TypedResults.NotFound();
+            return OrderNotFound(id);
 
         existing.EnsureEditable();   // підтверджене/скасоване -> DomainException -> 409
 
@@ -174,32 +182,39 @@ public static class OrderEndpoints
         return TypedResults.Ok(replacement.ToResponse());
     }
 
-    // DELETE /api/orders/{id} -> 204 або 404
-    private static async Task<Results<NoContent, NotFound>> Delete(string id, IOrderStore store, CancellationToken ct) =>
+    // DELETE /api/v1/orders/{id} -> 204 або 404
+    private static async Task<Results<NoContent, ProblemHttpResult>> Delete(string id, IOrderStore store, CancellationToken ct) =>
         await store.RemoveAsync(id, ct)
             ? TypedResults.NoContent()
-            : TypedResults.NotFound();
+            : OrderNotFound(id);
 
-    // POST /api/orders/{id}/confirm. Повторне підтвердження -> DomainException -> 409.
-    private static Task<Results<Ok<OrderResponse>, NotFound>> Confirm(string id, IOrderStore store, CancellationToken ct) =>
+    // POST /api/v1/orders/{id}/confirm. Повторне підтвердження -> DomainException -> 409.
+    private static Task<Results<Ok<OrderResponse>, ProblemHttpResult>> Confirm(string id, IOrderStore store, CancellationToken ct) =>
         ChangeStatus(id, store, o => o.Confirm(), ct);
 
-    // POST /api/orders/{id}/cancel. Повторне скасування -> 409.
-    private static Task<Results<Ok<OrderResponse>, NotFound>> Cancel(string id, IOrderStore store, CancellationToken ct) =>
+    // POST /api/v1/orders/{id}/cancel. Повторне скасування -> 409.
+    private static Task<Results<Ok<OrderResponse>, ProblemHttpResult>> Cancel(string id, IOrderStore store, CancellationToken ct) =>
         ChangeStatus(id, store, o => o.Cancel(), ct);
 
     // Змінюємо копію, а не спільний екземпляр зі Singleton-сховища
-    private static async Task<Results<Ok<OrderResponse>, NotFound>> ChangeStatus(
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> ChangeStatus(
         string id, IOrderStore store, Action<Order> change, CancellationToken ct)
     {
         if (await store.GetByIdAsync(id, ct) is not { } existing)
-            return TypedResults.NotFound();
+            return OrderNotFound(id);
 
         var copy = existing.Clone();
         change(copy);
         await store.UpdateAsync(copy, ct);
         return TypedResults.Ok(copy.ToResponse());
     }
+
+    // 404 у тому самому форматі ProblemDetails, що й 400 та 409
+    private static ProblemHttpResult OrderNotFound(string id) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Замовлення не знайдено.",
+            detail: $"Немає замовлення з id={id}.");
 
     // Короткий id з 8 hex-символів, як у методичці (наприклад, 8f1c0e2a)
     private static async Task<string> NewIdAsync(IOrderStore store, CancellationToken ct)
